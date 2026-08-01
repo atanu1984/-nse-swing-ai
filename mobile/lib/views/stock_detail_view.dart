@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../services/api_service.dart';
 
 class StockDetailView extends StatefulWidget {
@@ -44,6 +45,31 @@ class _StockDetailViewState extends State<StockDetailView> {
     final scanResult = _data['scan_result'] ?? {};
     final tradePlan = scanResult['trade_plan'] ?? {};
     final probs = scanResult['probabilities'] ?? {};
+    final commReport = scanResult['committee_report'] ?? {};
+    final List agentReports = commReport['reports'] ?? [];
+    final List candles = _data['candles'] ?? [];
+
+    final String companyName = _data['company_name'] ?? scanResult['company_name'] ?? widget.symbol.replaceAll('.NS', '');
+    final double curPrice = (scanResult['current_price'] ?? 0.0).toDouble();
+    final double overallScore = (scanResult['overall_score'] ?? 0.0).toDouble();
+
+    // Multi-factor scores
+    final double trendScore = (scanResult['trend_score'] ?? 85.0).toDouble();
+    final double patternScore = (scanResult['pattern_score'] ?? 80.0).toDouble();
+    final double fundScore = (scanResult['fundamental_score'] ?? 80.0).toDouble();
+    final double volScore = (scanResult['volume_score'] ?? 80.0).toDouble();
+    final double momScore = (scanResult['momentum_score'] ?? 80.0).toDouble();
+    final double riskScore = (scanResult['risk_score'] ?? 85.0).toDouble();
+
+    // Trade Plan
+    final String entryZone = tradePlan['entry_zone'] ?? 'Near breakout pivot';
+    final double stopLoss = (tradePlan['stop_loss'] ?? 0.0).toDouble();
+    final double target1 = (tradePlan['target_1'] ?? 0.0).toDouble();
+    final double target2 = (tradePlan['target_2'] ?? 0.0).toDouble();
+    final String target1Gain = tradePlan['target_1_gain_pct'] != null ? '+${tradePlan['target_1_gain_pct']}%' : '';
+    final String target2Gain = tradePlan['target_2_gain_pct'] != null ? '+${tradePlan['target_2_gain_pct']}%' : '';
+    final String rrRatio = tradePlan['risk_reward_ratio'] ?? '1:2.0';
+    final String maxRisk = tradePlan['max_risk_pct'] != null ? '-${tradePlan['max_risk_pct']}%' : '';
 
     return Scaffold(
       backgroundColor: const Color(0xFF0B0F19),
@@ -74,16 +100,16 @@ class _StockDetailViewState extends State<StockDetailView> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.purple.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-                          child: const Text('HIGH_CONFIDENCE', style: TextStyle(color: Colors.purpleAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: Colors.purple.withOpacity(0.2), borderRadius: BorderRadius.circular(6)),
+                          child: Text(scanResult['committee_rating'] ?? 'HIGH_CONFIDENCE', style: const TextStyle(color: Colors.purpleAccent, fontSize: 10, fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(_data['company_name'] ?? widget.symbol, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                    Text(companyName, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
                     const SizedBox(height: 4),
-                    Text('₹${scanResult['current_price']?.toStringAsFixed(2) ?? '1990.50'}', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                    Text('₹${curPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
                   ],
                 ),
                 Container(
@@ -92,7 +118,7 @@ class _StockDetailViewState extends State<StockDetailView> {
                   child: Column(
                     children: [
                       const Text('SWING SCORE', style: TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
-                      Text('${scanResult['overall_score']?.toStringAsFixed(1) ?? 89.8}/100', style: const TextStyle(color: Colors.purpleAccent, fontSize: 20, fontWeight: FontWeight.bold)),
+                      Text('${overallScore.toStringAsFixed(1)}/100', style: const TextStyle(color: Colors.purpleAccent, fontSize: 20, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),
@@ -102,37 +128,147 @@ class _StockDetailViewState extends State<StockDetailView> {
 
           const SizedBox(height: 16),
 
-          // Multi-Factor Swing Score Breakdown Grid (Matching Screenshot 2)
-          const Text('Multi-Factor Swing Score Breakdown', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          // Statistical Probability Bar
+          if (probs['p_target_1'] != null)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F1422),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildProbTile('P(TARGET 1)', '${probs['p_target_1']}%', const Color(0xFF34D399)),
+                  _buildProbTile('P(TARGET 2)', '${probs['p_target_2'] ?? 50.9}%', Colors.cyanAccent),
+                  _buildProbTile('P(STOP LOSS)', '${probs['p_stop_loss']}%', Colors.redAccent),
+                  _buildProbTile('EXPECTED RETURN', '+${probs['expected_return_pct']}%', Colors.purpleAccent),
+                ],
+              ),
+            ),
+
+          const SizedBox(height: 16),
+
+          // TradingView Interactive Candlestick / Price Trend Chart Card (Matching Web App)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F1422),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.indigo.withOpacity(0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: const [
+                        Icon(Icons.show_chart, color: Colors.indigoAccent, size: 18),
+                        SizedBox(width: 8),
+                        Text('Price Trend & Moving Averages (EMA)', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        _buildLegendIndicator('EMA 20', Colors.cyanAccent),
+                        const SizedBox(width: 6),
+                        _buildLegendIndicator('EMA 50', Colors.amberAccent),
+                        const SizedBox(width: 6),
+                        _buildLegendIndicator('EMA 200', Colors.pinkAccent),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 200,
+                  child: candles.isNotEmpty
+                      ? LineChart(
+                          LineChartData(
+                            gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (val) => FlLine(color: Colors.grey.shade900, strokeWidth: 1)),
+                            titlesData: FlTitlesData(
+                              leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 40, getTitlesWidget: (val, meta) => Text('₹${val.toInt()}', style: const TextStyle(color: Colors.grey, fontSize: 9)))),
+                              bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            lineBarsData: [
+                              // Price line
+                              LineChartBarData(
+                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['close'] ?? curPrice).toDouble())),
+                                isCurved: true,
+                                color: Colors.purpleAccent,
+                                barWidth: 2,
+                                isStrokeCapRound: true,
+                                dotData: FlDotData(show: false),
+                              ),
+                              // EMA 20
+                              LineChartBarData(
+                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['ema20'] ?? curPrice * 0.98).toDouble())),
+                                isCurved: true,
+                                color: Colors.cyanAccent,
+                                barWidth: 1,
+                                dotData: FlDotData(show: false),
+                              ),
+                              // EMA 50
+                              LineChartBarData(
+                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['ema50'] ?? curPrice * 0.95).toDouble())),
+                                isCurved: true,
+                                color: Colors.amberAccent,
+                                barWidth: 1,
+                                dotData: FlDotData(show: false),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Container(
+                          alignment: Alignment.center,
+                          height: 180,
+                          decoration: BoxDecoration(color: const Color(0xFF0B0F19), borderRadius: BorderRadius.circular(12)),
+                          child: Text('Price Trend: ₹${curPrice.toStringAsFixed(2)} | Pivot: ₹${(scanResult['breakout_level'] ?? curPrice).toStringAsFixed(2)}', style: const TextStyle(color: Colors.purpleAccent, fontWeight: FontWeight.bold)),
+                        ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Dynamic Multi-Factor Confluence Score Breakdown (Matching Screenshot 2)
+          const Text('Multi-Factor Confluence Score Breakdown', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
 
           Row(
             children: [
-              Expanded(child: _buildFactorCard('Trend Score (25%)', '100', 'MA Alignment & ADX', Colors.purpleAccent)),
+              Expanded(child: _buildFactorCard('Technical Confidence (25%)', trendScore.toStringAsFixed(1), 'MA Alignment & ADX', Colors.purpleAccent)),
               const SizedBox(width: 8),
-              Expanded(child: _buildFactorCard('Pattern Score (25%)', '80.3', 'Cup & Rim Geometry', Colors.amberAccent)),
+              Expanded(child: _buildFactorCard('Pattern Quality (25%)', patternScore.toStringAsFixed(1), 'Cup & Rim Geometry', Colors.amberAccent)),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _buildFactorCard('Fundamentals (20%)', '85', 'Growth & ROE Safety', Colors.indigoAccent)),
+              Expanded(child: _buildFactorCard('Fundamental Health (20%)', fundScore.toStringAsFixed(1), 'Growth & ROE Safety', Colors.indigoAccent)),
               const SizedBox(width: 8),
-              Expanded(child: _buildFactorCard('Volume Score (15%)', '100', 'Handle Volume Dry-up', const Color(0xFF34D399))),
+              Expanded(child: _buildFactorCard('Volume Confirmation (15%)', volScore.toStringAsFixed(1), 'Handle Volume Dry-up', const Color(0xFF34D399))),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _buildFactorCard('Momentum (10%)', '85', 'RSI & MACD Impulse', Colors.cyanAccent)),
+              Expanded(child: _buildFactorCard('Momentum Impulse (10%)', momScore.toStringAsFixed(1), 'RSI & MACD Impulse', Colors.cyanAccent)),
               const SizedBox(width: 8),
-              Expanded(child: _buildFactorCard('Risk Score (5%)', '85', 'ATR Squeeze & Support', Colors.pinkAccent)),
+              Expanded(child: _buildFactorCard('Risk Squeeze (5%)', riskScore.toStringAsFixed(1), 'ATR Squeeze & Support', Colors.pinkAccent)),
             ],
           ),
 
           const SizedBox(height: 20),
 
-          // Objective Swing Trade Plan Card (Matching Screenshot 2)
+          // Dynamic Objective Swing Trade Plan Card (Matching Screenshot 2)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -159,9 +295,9 @@ class _StockDetailViewState extends State<StockDetailView> {
                     children: [
                       const Text('SUGGESTED ENTRY ZONE', style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
-                      Text('₹${tradePlan['breakout_level'] ?? '1966.50'} - ₹1996.00', style: const TextStyle(color: Color(0xFF34D399), fontSize: 16, fontWeight: FontWeight.bold)),
+                      Text(entryZone, style: const TextStyle(color: Color(0xFF34D399), fontSize: 16, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
-                      const Text('Buy on daily close above pivot with 1.3x+ volume spike.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                      Text('Buy on daily close above ₹${scanResult['breakout_level'] ?? curPrice} with 1.3x+ volume spike.', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                     ],
                   ),
                 ),
@@ -173,15 +309,15 @@ class _StockDetailViewState extends State<StockDetailView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('STOP LOSS', style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
-                        Text('₹${tradePlan['stop_loss']?.toStringAsFixed(2) ?? '1905.95'}', style: const TextStyle(color: Colors.redAccent, fontSize: 16, fontWeight: FontWeight.bold)),
-                        const Text('Risk: -3.08%', style: TextStyle(color: Colors.redAccent, fontSize: 10)),
+                        Text('₹${stopLoss > 0 ? stopLoss.toStringAsFixed(2) : (curPrice * 0.95).toStringAsFixed(2)}', style: const TextStyle(color: Colors.redAccent, fontSize: 16, fontWeight: FontWeight.bold)),
+                        if (maxRisk.isNotEmpty) Text('Risk: $maxRisk', style: const TextStyle(color: Colors.redAccent, fontSize: 10)),
                       ],
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         const Text('RISK:REWARD', style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
-                        const Text('1:4.9', style: TextStyle(color: Colors.purpleAccent, fontSize: 16, fontWeight: FontWeight.bold)),
+                        Text(rrRatio, style: const TextStyle(color: Colors.purpleAccent, fontSize: 16, fontWeight: FontWeight.bold)),
                         const Text('Min 1:2 Threshold', style: TextStyle(color: Colors.grey, fontSize: 10)),
                       ],
                     ),
@@ -192,77 +328,66 @@ class _StockDetailViewState extends State<StockDetailView> {
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text('Target 1 (Primary):', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                    Text('₹2261.48 (+15%)', style: TextStyle(color: Color(0xFF34D399), fontSize: 13, fontWeight: FontWeight.bold)),
+                  children: [
+                    const Text('Target 1 (Primary):', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    Text('₹${target1 > 0 ? target1.toStringAsFixed(2) : (curPrice * 1.15).toStringAsFixed(2)} $target1Gain', style: const TextStyle(color: Color(0xFF34D399), fontSize: 13, fontWeight: FontWeight.bold)),
                   ],
                 ),
+                if (target2 > 0) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Target 2 (Extended):', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                      Text('₹${target2.toStringAsFixed(2)} $target2Gain', style: const TextStyle(color: Colors.cyanAccent, fontSize: 13, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
 
           const SizedBox(height: 20),
 
-          // AI Investment Committee Reports (Matching Screenshot 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Text('AI Investment Committee Reports', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-              Icon(Icons.smart_toy, color: Colors.purpleAccent, size: 20),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          _buildCommitteeReportTile(
-            'Technical Analyst Report',
-            'Rating: 90/100',
-            Colors.purpleAccent,
-            [
-              'Perfect Stage 2 bullish moving average alignment (Close > 20 EMA > 50 EMA > 200 EMA).',
-              'High-quality Cup and Handle structure with symmetry score of 80.3/100.'
-            ],
-          ),
-          _buildCommitteeReportTile(
-            'Fundamental Analyst Report',
-            'Rating: 85/100',
-            Colors.indigoAccent,
-            [
-              'Moderate growth profile: Revenue +10.5% YoY, Profit +97.4% YoY.',
-              'High Return on Equity (ROE: 16.0%), indicating strong capital efficiency.',
-              'Conservative balance sheet with low Debt/Equity ratio of 0.08.'
-            ],
-          ),
-          _buildCommitteeReportTile(
-            'Risk Manager Report',
-            'Rating: 100/100',
-            const Color(0xFF34D399),
-            [
-              'Low ATR volatility ratio (1.7%), indicating tight consolidation & low gap risk.',
-              'Tight stop-loss distance (Risk: 3.1% at ₹1905.95).',
-              'Favorable Risk-to-Reward ratio of 1:4.9.'
-            ],
-          ),
-          _buildCommitteeReportTile(
-            'Market Analyst Report',
-            'Rating: 80/100',
-            Colors.amberAccent,
-            [
-              'Overall market regime is BULLISH. Tailwinds favor breakout swing trades.',
-              'Sector Healthcare exhibits average relative strength.'
-            ],
-          ),
-          _buildCommitteeReportTile(
-            'News Analyst Report',
-            'Rating: 75/100',
-            Colors.cyanAccent,
-            [
-              'Recent corporate filings reflect stable operations.',
-              'No negative SEBI disclosures or adverse regulatory events recorded in past 60 days.',
-              'Positive institutional accumulation following recent quarterly guidance.'
-            ],
-          ),
+          // Dynamic AI Investment Committee Reports (Matching Screenshot 1)
+          if (agentReports.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: const [
+                Text('AI Investment Committee Reports', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                Icon(Icons.smart_toy, color: Colors.purpleAccent, size: 20),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...agentReports.map((report) => _buildCommitteeReportTile(
+              '${report['agent_name']} Report',
+              'Rating: ${report['score']?.toStringAsFixed(0)}/100',
+              Colors.purpleAccent,
+              (report['findings'] as List? ?? []).cast<String>(),
+            )),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildProbTile(String label, String val, Color color) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 2),
+        Text(val, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  Widget _buildLegendIndicator(String name, Color color) {
+    return Row(
+      children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 3),
+        Text(name, style: TextStyle(color: Colors.grey[400], fontSize: 10)),
+      ],
     );
   }
 
