@@ -2,16 +2,20 @@ import 'package:dio/dio.dart';
 import '../models/scan_result.dart';
 
 class ApiService {
-  // Your computer's Wi-Fi IP address on your local network:
-  static String serverIp = '192.168.0.215';
-  static int serverPort = 8000;
+  // Live 24/7 Cloud Production Backend URL:
+  static String customUrl = 'https://nse-swing-ai-backend.onrender.com';
 
-  static String get baseUrl => 'http://$serverIp:$serverPort/api/v1';
+  static String get baseUrl {
+    if (customUrl.startsWith('http')) {
+      return customUrl.endsWith('/api/v1') ? customUrl : '$customUrl/api/v1';
+    }
+    return 'http://$customUrl:8000/api/v1';
+  }
 
   Dio get _dio => Dio(BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 4),
-        receiveTimeout: const Duration(seconds: 4),
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
       ));
 
   Future<Map<String, dynamic>> fetchDashboardSummary() async {
@@ -21,7 +25,7 @@ class ApiService {
         return response.data;
       }
     } catch (e) {
-      // Fallback if server is not reached
+      // Fallback
     }
     return _fallbackDashboard;
   }
@@ -137,7 +141,7 @@ class ApiService {
       final response = await _dio.post('/ai/chat', data: {'message': message, 'symbol': symbol});
       return response.data['reply'] ?? 'AI Research Assistant processed query.';
     } catch (e) {
-      return 'The AI Assistant is analyzing live setups. PERSISTENT.NS, HAL.NS, and INFY.NS lead current market scans with high confidence.';
+      return 'The AI Assistant is analyzing live setups. SUNPHARMA.NS, METROPOLIS.NS, and HAL.NS lead current market scans with high confidence.';
     }
   }
 
@@ -151,7 +155,7 @@ class ApiService {
       "date": "Today",
       "market_regime": "BULLISH",
       "headline": "Nifty 50 trades in Stage 2 Uptrend above 20 & 50 EMA. Tech & Defense leading.",
-      "top_swing_picks": ["PERSISTENT.NS", "HAL.NS", "INFY.NS"],
+      "top_swing_picks": ["SUNPHARMA.NS", "METROPOLIS.NS", "HAL.NS"],
       "key_risk_event": "Upcoming US Fed rate decision & Indian IT quarterly earnings.",
       "actionable_takeaway": "Focus on MidCap Technology & Industrials near pivot breakouts."
     },
@@ -167,29 +171,29 @@ class ApiService {
     "top_opportunities": [
       {
         "id": 1,
-        "symbol": "PERSISTENT.NS",
-        "company_name": "Persistent Systems Ltd",
-        "sector": "Technology",
-        "market_cap_category": "MidCap",
-        "overall_score": 88.5,
-        "current_price": 4865.0,
-        "breakout_level": 4850.0,
-        "distance_to_breakout_pct": 0.3,
+        "symbol": "SUNPHARMA.NS",
+        "company_name": "SUN PHARMACEUTICAL IND L",
+        "sector": "Healthcare",
+        "market_cap_category": "LargeCap",
+        "overall_score": 89.8,
+        "current_price": 1990.50,
+        "breakout_level": 1966.50,
+        "distance_to_breakout_pct": -1.22,
         "committee_rating": "HIGH_CONFIDENCE",
-        "trade_plan": {"entry_zone": "Near ₹4,850 rim", "stop_loss": 4650.0, "target_1": 5400.0}
+        "trade_plan": {"entry_zone": "Near ₹1,966.50 rim", "stop_loss": 1905.95, "target_1": 2261.48}
       },
       {
         "id": 2,
-        "symbol": "HAL.NS",
-        "company_name": "Hindustan Aeronautics Ltd",
-        "sector": "Industrials",
-        "market_cap_category": "MidCap",
-        "overall_score": 86.2,
-        "current_price": 4460.0,
-        "breakout_level": 4450.0,
-        "distance_to_breakout_pct": 0.2,
+        "symbol": "METROPOLIS.NS",
+        "company_name": "METROPOLIS HEALTHCARE LTD",
+        "sector": "Healthcare",
+        "market_cap_category": "SmallCap",
+        "overall_score": 89.6,
+        "current_price": 582.45,
+        "breakout_level": 598.82,
+        "distance_to_breakout_pct": 2.73,
         "committee_rating": "HIGH_CONFIDENCE",
-        "trade_plan": {"entry_zone": "Near ₹4,450 rim", "stop_loss": 4200.0, "target_1": 4950.0}
+        "trade_plan": {"entry_zone": "Near ₹598.82 rim", "stop_loss": 538.94, "target_1": 701.94}
       }
     ]
   };

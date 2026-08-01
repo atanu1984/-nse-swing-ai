@@ -26,7 +26,7 @@ class _MainShellState extends State<MainShell> {
   ];
 
   void _openServerSettingsDialog() {
-    final TextEditingController ipController = TextEditingController(text: ApiService.serverIp);
+    final TextEditingController ipController = TextEditingController(text: ApiService.customUrl);
     showDialog(
       context: context,
       builder: (context) {
@@ -36,14 +36,14 @@ class _MainShellState extends State<MainShell> {
             children: const [
               Icon(Icons.dns, color: Colors.purpleAccent),
               SizedBox(width: 8),
-              Text('Backend Server IP', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              Text('Backend Server URL', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             ],
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Enter your computer\'s Wi-Fi IP address so the mobile app connects directly to your live FastAPI backend:',
+                'Connected to 24/7 Live Production Backend. You can edit the server URL anytime:',
                 style: TextStyle(color: Colors.grey[400], fontSize: 12),
               ),
               const SizedBox(height: 12),
@@ -51,7 +51,7 @@ class _MainShellState extends State<MainShell> {
                 controller: ipController,
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
-                  labelText: 'Server IP / Hostname',
+                  labelText: 'Server URL / Host',
                   labelStyle: const TextStyle(color: Colors.purpleAccent),
                   filled: true,
                   fillColor: const Color(0xFF0B0F19),
@@ -68,15 +68,15 @@ class _MainShellState extends State<MainShell> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
               onPressed: () {
-                final newIp = ipController.text.trim();
-                if (newIp.isNotEmpty) {
+                final newUrl = ipController.text.trim();
+                if (newUrl.isNotEmpty) {
                   setState(() {
-                    ApiService.serverIp = newIp;
+                    ApiService.customUrl = newUrl;
                   });
                 }
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Connected API Server IP set to: ${ApiService.serverIp}')),
+                  SnackBar(content: Text('Connected API Server set to: ${ApiService.customUrl}')),
                 );
               },
               child: const Text('Save & Connect', style: TextStyle(color: Colors.white)),
