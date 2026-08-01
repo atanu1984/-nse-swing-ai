@@ -14,6 +14,7 @@ class _DashboardViewState extends State<DashboardView> {
   final ApiService _apiService = ApiService();
   Map<String, dynamic> _summary = {};
   bool _loading = true;
+  String _selectedTab = 'TOP'; // 'TOP', 'NEAR', 'CONFIRMED'
 
   @override
   void initState() {
@@ -41,7 +42,17 @@ class _DashboardViewState extends State<DashboardView> {
     final brief = _summary['daily_brief'] ?? {};
     final marketHealth = _summary['market_health'] ?? {};
     final List topPicksData = _summary['top_opportunities'] ?? [];
-    final topPicks = topPicksData.map((item) => ScanResult.fromJson(item)).toList();
+    final List nearBreakoutData = _summary['near_breakout_list'] ?? [];
+    final List confirmedBreakoutData = _summary['confirmed_breakout_list'] ?? [];
+
+    List displayList;
+    if (_selectedTab == 'NEAR') {
+      displayList = nearBreakoutData.map((item) => ScanResult.fromJson(item)).toList();
+    } else if (_selectedTab == 'CONFIRMED') {
+      displayList = confirmedBreakoutData.map((item) => ScanResult.fromJson(item)).toList();
+    } else {
+      displayList = topPicksData.map((item) => ScanResult.fromJson(item)).toList();
+    }
 
     return RefreshIndicator(
       onRefresh: _loadData,
@@ -92,20 +103,40 @@ class _DashboardViewState extends State<DashboardView> {
 
           const SizedBox(height: 16),
 
-          // 4 Metric Stats Grid (Total Scanned, Near Breakouts, Confirmed Breakouts, High Confidence)
+          // Interactive Metric Stats Grid (Tap card to filter candidate list below!)
           Row(
             children: [
-              Expanded(child: _buildMetricTile('TOTAL SCANNED', '${_summary['total_scanned'] ?? 128}', 'Nifty Universe', Colors.purpleAccent)),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedTab = 'TOP'),
+                  child: _buildMetricTile('TOTAL SCANNED', '${_summary['total_scanned'] ?? 128}', 'Nifty Universe', Colors.purpleAccent, _selectedTab == 'TOP'),
+                ),
+              ),
               const SizedBox(width: 8),
-              Expanded(child: _buildMetricTile('NEAR BREAKOUTS', '${_summary['near_breakout_count'] ?? 11}', 'Within 3.5% of Rim', Colors.amberAccent)),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedTab = 'NEAR'),
+                  child: _buildMetricTile('NEAR BREAKOUTS', '${_summary['near_breakout_count'] ?? 11}', 'Within 3.5% of Rim', Colors.amberAccent, _selectedTab == 'NEAR'),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _buildMetricTile('CONFIRMED BREAKOUTS', '${_summary['confirmed_breakout_count'] ?? 2}', 'With Volume Spike', const Color(0xFF34D399))),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedTab = 'CONFIRMED'),
+                  child: _buildMetricTile('CONFIRMED BREAKOUTS', '${_summary['confirmed_breakout_count'] ?? 2}', 'With Volume Spike', const Color(0xFF34D399), _selectedTab == 'CONFIRMED'),
+                ),
+              ),
               const SizedBox(width: 8),
-              Expanded(child: _buildMetricTile('HIGH CONFIDENCE', '${_summary['high_confidence_count'] ?? 53}', 'Approved Candidates', Colors.indigoAccent)),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedTab = 'TOP'),
+                  child: _buildMetricTile('HIGH CONFIDENCE', '${_summary['high_confidence_count'] ?? 53}', 'Approved Candidates', Colors.indigoAccent, _selectedTab == 'TOP'),
+                ),
+              ),
             ],
           ),
 
@@ -207,87 +238,123 @@ class _DashboardViewState extends State<DashboardView> {
 
           const SizedBox(height: 20),
 
-          // Top Opportunities Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Text('AI Committee Top Approved Candidates', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-              Icon(Icons.military_tech, color: Colors.purpleAccent, size: 22),
-            ],
+          // Candidate List Category Tab Selector
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildCategoryTabButton('TOP CANDIDATES', 'TOP', Colors.purpleAccent),
+                const SizedBox(width: 8),
+                _buildCategoryTabButton('NEAR BREAKOUTS (${_summary['near_breakout_count'] ?? 11})', 'NEAR', Colors.amberAccent),
+                const SizedBox(width: 8),
+                _buildCategoryTabButton('CONFIRMED BREAKOUTS (${_summary['confirmed_breakout_count'] ?? 2})', 'CONFIRMED', const Color(0xFF34D399)),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
 
-          // Top Swing Picks List with 1-Tap Navigation
-          ...topPicks.map((stock) => Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => StockDetailView(symbol: stock.symbol)),
-                );
-              },
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F1422),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade800),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(stock.symbol.replaceAll('.NS', ''), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(color: Colors.indigo.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-                              child: Text(stock.marketCapCategory, style: const TextStyle(color: Colors.indigoAccent, fontSize: 10, fontWeight: FontWeight.bold)),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(stock.companyName, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
-                        const SizedBox(height: 6),
-                        Text('Pivot: ₹${stock.breakoutLevel.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF34D399), fontSize: 12, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.purple.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
-                          child: Text('Score: ${stock.overallScore.toStringAsFixed(1)}', style: const TextStyle(color: Colors.purpleAccent, fontSize: 12, fontWeight: FontWeight.bold)),
-                        ),
-                        const SizedBox(height: 6),
-                        Text('₹${stock.currentPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ],
+          // Up to 20 Swing Candidate Cards List
+          if (displayList.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: const Color(0xFF0F1422), borderRadius: BorderRadius.circular(16)),
+              child: const Text('No candidate setups found in this category.', style: TextStyle(color: Colors.grey)),
+            )
+          else
+            ...displayList.map((stock) => Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => StockDetailView(symbol: stock.symbol)),
+                  );
+                },
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F1422),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.grey.shade800),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(stock.symbol.replaceAll('.NS', ''), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: Colors.indigo.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                child: Text(stock.marketCapCategory, style: const TextStyle(color: Colors.indigoAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(stock.companyName, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                          const SizedBox(height: 6),
+                          Text('Pivot: ₹${stock.breakoutLevel.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF34D399), fontSize: 12, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(color: Colors.purple.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
+                            child: Text('Score: ${stock.overallScore.toStringAsFixed(1)}', style: const TextStyle(color: Colors.purpleAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                          ),
+                          const SizedBox(height: 6),
+                          Text('₹${stock.currentPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          )),
+            )),
         ],
       ),
     );
   }
 
-  Widget _buildMetricTile(String label, String value, String sub, Color accent) {
+  Widget _buildCategoryTabButton(String title, String key, Color accent) {
+    final isSelected = _selectedTab == key;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedTab = key),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? accent.withOpacity(0.2) : const Color(0xFF0F1422),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: isSelected ? accent : Colors.grey.shade800),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            color: isSelected ? accent : Colors.grey,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricTile(String label, String value, String sub, Color accent, bool isSelected) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFF0F1422),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade800),
+        border: Border.all(color: isSelected ? accent : Colors.grey.shade800, width: isSelected ? 2 : 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

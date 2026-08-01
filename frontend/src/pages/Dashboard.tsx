@@ -8,9 +8,7 @@ import {
   Award, 
   Layers, 
   ShieldCheck, 
-  Activity, 
-  PieChart, 
-  Sparkles 
+  PieChart
 } from 'lucide-react';
 import { fetchDashboardSummary, triggerScan, fetchScannerStatus } from '../services/api';
 import type { DashboardSummary } from '../services/api';
@@ -24,8 +22,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState(0);
-  const [scanMsg, setScanMsg] = useState('');
+  const [activeTab, setActiveTab] = useState<'TOP' | 'NEAR' | 'CONFIRMED'>('TOP');
 
   const loadData = async () => {
     try {
@@ -46,8 +43,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
       try {
         const status = await fetchScannerStatus();
         setIsScanning(status.is_running);
-        setScanProgress(status.progress_pct);
-        setScanMsg(status.message);
 
         if (!status.is_running && isScanning) {
           loadData();
@@ -83,6 +78,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
   const marketHealth = summary?.market_health || {};
   const brief = summary?.daily_brief || {};
 
+  const topOpportunities = summary?.top_opportunities || [];
+  const nearBreakoutList = summary?.near_breakout_list || [];
+  const confirmedBreakoutList = (summary as any)?.confirmed_breakout_list || [];
+
+  let displayedList = topOpportunities;
+  if (activeTab === 'NEAR') {
+    displayedList = nearBreakoutList;
+  } else if (activeTab === 'CONFIRMED') {
+    displayedList = confirmedBreakoutList.length > 0 ? confirmedBreakoutList : topOpportunities.filter(i => i.setup_status === 'CONFIRMED_BREAKOUT');
+  }
+
   return (
     <div className="space-y-8 pb-12">
       {/* Top Hero Section */}
@@ -105,97 +111,43 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
             <button
               onClick={handleStartScan}
               disabled={isScanning}
-              className={`flex items-center space-x-2 rounded-xl px-5 py-3 font-semibold text-white shadow-lg transition-all ${
-                isScanning
-                  ? 'bg-purple-800 opacity-70 cursor-not-allowed'
-                  : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 hover:shadow-purple-500/25 active:scale-95'
-              }`}
+              className="flex items-center space-x-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/20 hover:from-purple-500 hover:to-indigo-500 transition-all disabled:opacity-50"
             >
-              <RefreshCw className={`h-5 w-5 ${isScanning ? 'animate-spin' : ''}`} />
-              <span>{isScanning ? 'Committee Reviewing...' : 'Trigger AI Scan'}</span>
+              <RefreshCw className={`h-4 w-4 ${isScanning ? 'animate-spin' : ''}`} />
+              <span>{isScanning ? 'Scanning NSE 500...' : 'Run Live Market Scan'}</span>
             </button>
           </div>
         </div>
-
-        {/* Live Scanner Progress Bar */}
-        {isScanning && (
-          <div className="mt-6 space-y-2 rounded-xl bg-gray-950/60 p-4 border border-purple-500/30">
-            <div className="flex justify-between text-xs font-medium text-purple-300">
-              <span>{scanMsg}</span>
-              <span>{scanProgress}%</span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-gray-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-purple-500 via-indigo-400 to-emerald-400 transition-all duration-300 ease-out"
-                style={{ width: `${scanProgress}%` }}
-              />
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Daily AI Market Brief Card */}
-      {brief.headline && (
-        <div className="glass-card p-6 border-l-4 border-l-amber-500 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 text-amber-400 font-bold text-sm">
-              <Sparkles className="h-4 w-4 animate-pulse" />
-              <span>Daily AI Market Brief ({brief.date})</span>
-            </div>
-            <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/30">
-              EXECUTIVE BRIEFING
-            </span>
-          </div>
-
-          <p className="text-xs text-gray-200 font-semibold leading-relaxed">
-            {brief.headline}
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-gray-800">
-            <div>
-              <span className="text-gray-400 text-[10px] uppercase block font-bold">Actionable Strategy:</span>
-              <span className="text-gray-300">{brief.actionable_takeaway}</span>
-            </div>
-            <div>
-              <span className="text-gray-400 text-[10px] uppercase block font-bold">Risk Catalyst Watch:</span>
-              <span className="text-amber-300 font-medium">{brief.key_risk_event}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Market Regime & Health Widget */}
+      {/* Daily AI Brief & Market Health Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="glass-card p-6 lg:col-span-2 space-y-4 border-l-4 border-l-purple-500">
+        <div className="glass-card p-6 space-y-4 border-l-4 border-l-amber-500 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Activity className="h-5 w-5 text-purple-400" />
-              <h2 className="text-base font-bold text-white">Nifty 50 Market Regime & Health</h2>
-            </div>
-            <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-black text-emerald-300 border border-emerald-500/30">
-              REGIME: {marketHealth.regime || 'BULLISH'}
+            <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
+              <Zap className="h-5 w-5" />
+              Daily AI Market Brief
+            </h2>
+            <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300 border border-amber-500/20">
+              Regime: {brief.market_regime || 'BULLISH'}
             </span>
           </div>
 
-          <p className="text-xs text-gray-300 font-medium">
-            {marketHealth.nifty_status}. Market Breadth: <strong className="text-purple-300">{marketHealth.market_breadth}</strong>. Advance/Decline: <strong className="text-emerald-400">{marketHealth.advance_decline_ratio}</strong>.
+          <p className="text-sm font-medium text-white leading-relaxed">
+            {brief.headline || 'Nifty 50 trades in Stage 2 Uptrend above 20 & 50 EMA. Tech & Defense sectors leading.'}
           </p>
 
-          <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
-            <div className="rounded-xl bg-gray-900/80 p-3 border border-gray-800">
-              <span className="text-[10px] text-gray-400 block">Nifty Health Score</span>
-              <span className="text-lg font-black text-emerald-400">{marketHealth.health_score || 84}/100</span>
+          <div className="rounded-xl bg-gray-900/60 p-4 border border-gray-800 space-y-2 text-xs">
+            <div className="text-gray-300">
+              <span className="font-bold text-amber-300">💡 Strategy: </span>
+              {brief.actionable_takeaway || 'Focus on MidCap Technology & Industrials near pivot breakouts.'}
             </div>
-
-            <div className="rounded-xl bg-gray-900/80 p-3 border border-gray-800">
-              <span className="text-[10px] text-gray-400 block">India VIX Est</span>
-              <span className="text-lg font-black text-purple-300">{marketHealth.india_vix_est || 13.8}</span>
-            </div>
-
-            <div className="rounded-xl bg-gray-900/80 p-3 border border-gray-800">
-              <span className="text-[10px] text-gray-400 block">High Confidence Trades</span>
-              <span className="text-lg font-black text-indigo-300">{summary?.high_confidence_count || 4} Candidates</span>
-            </div>
+            {brief.key_risk_event && (
+              <div className="text-amber-400">
+                <span className="font-bold">⚠️ Risk Watch: </span>
+                {brief.key_risk_event}
+              </div>
+            )}
           </div>
         </div>
 
@@ -219,9 +171,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
         </div>
       </div>
 
-      {/* Summary Metric Cards */}
+      {/* Summary Metric Cards (Clickable filters) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-card p-6 border-l-4 border-l-purple-500">
+        <div 
+          onClick={() => setActiveTab('TOP')}
+          className={`glass-card p-6 border-l-4 border-l-purple-500 cursor-pointer transition-all ${activeTab === 'TOP' ? 'ring-2 ring-purple-500 bg-purple-500/10' : ''}`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Total Scanned</span>
             <Layers className="h-5 w-5 text-purple-400" />
@@ -232,7 +187,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
           </div>
         </div>
 
-        <div className="glass-card p-6 border-l-4 border-l-amber-500">
+        <div 
+          onClick={() => setActiveTab('NEAR')}
+          className={`glass-card p-6 border-l-4 border-l-amber-500 cursor-pointer transition-all ${activeTab === 'NEAR' ? 'ring-2 ring-amber-500 bg-amber-500/10' : ''}`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Near Breakouts</span>
             <Target className="h-5 w-5 text-amber-400" />
@@ -243,7 +201,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
           </div>
         </div>
 
-        <div className="glass-card p-6 border-l-4 border-l-emerald-500">
+        <div 
+          onClick={() => setActiveTab('CONFIRMED')}
+          className={`glass-card p-6 border-l-4 border-l-emerald-500 cursor-pointer transition-all ${activeTab === 'CONFIRMED' ? 'ring-2 ring-emerald-500 bg-emerald-500/10' : ''}`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Confirmed Breakouts</span>
             <CheckCircle className="h-5 w-5 text-emerald-400" />
@@ -254,7 +215,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
           </div>
         </div>
 
-        <div className="glass-card p-6 border-l-4 border-l-indigo-500">
+        <div 
+          onClick={() => setActiveTab('TOP')}
+          className={`glass-card p-6 border-l-4 border-l-indigo-500 cursor-pointer transition-all ${activeTab === 'TOP' ? 'ring-2 ring-indigo-500 bg-indigo-500/10' : ''}`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">High Confidence</span>
             <ShieldCheck className="h-5 w-5 text-indigo-400" />
@@ -266,27 +230,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
         </div>
       </div>
 
-      {/* Top Ranked Swing Opportunities Cards */}
+      {/* Tab Selectors & Candidates Grid (Up to 20 Stocks List) */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Award className="h-5 w-5 text-purple-400" />
-              AI Committee Top Approved Candidates
+              {activeTab === 'NEAR' ? 'Near Breakout Swing Candidates' : activeTab === 'CONFIRMED' ? 'Confirmed Breakout Swing Candidates' : 'AI Committee Top Approved Candidates'}
             </h2>
-            <p className="text-xs text-gray-400">Reviewed and endorsed by all 5 specialist agents</p>
+            <p className="text-xs text-gray-400">Displaying up to 20 highest-ranked swing candidates</p>
           </div>
-          <button
-            onClick={onNavigateScanner}
-            className="flex items-center space-x-1 text-xs font-semibold text-purple-400 hover:text-purple-300 transition-colors"
-          >
-            <span>View Full Scanner</span>
-            <ChevronRight className="h-4 w-4" />
-          </button>
+
+          <div className="flex items-center space-x-2 bg-gray-900/80 p-1 rounded-xl border border-gray-800">
+            <button
+              onClick={() => setActiveTab('TOP')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'TOP' ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white'}`}
+            >
+              Top Approved ({topOpportunities.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('NEAR')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'NEAR' ? 'bg-amber-600 text-white' : 'text-gray-400 hover:text-white'}`}
+            >
+              Near Breakouts ({nearBreakoutList.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('CONFIRMED')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'CONFIRMED' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+            >
+              Confirmed Breakouts ({confirmedBreakoutList.length})
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {summary?.top_opportunities.map((item) => (
+          {displayedList.map((item) => (
             <div
               key={item.id}
               onClick={() => onSelectStock(item.symbol)}
@@ -317,7 +295,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
                     <span className="font-semibold text-white">₹{item.current_price.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-gray-300">
-                    <span className="text-gray-400">Breakout Level:</span>
+                    <span className="text-gray-400">Breakout Pivot:</span>
                     <span className="font-semibold text-emerald-400">₹{item.breakout_level.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-gray-300">
@@ -329,7 +307,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
 
               <div className="mt-6 pt-4 border-t border-gray-800 flex items-center justify-between">
                 <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                  {item.committee_rating || 'HIGH_CONFIDENCE'}
+                  {item.setup_status || item.committee_rating || 'HIGH_CONFIDENCE'}
                 </span>
 
                 <span className="text-[11px] font-medium text-purple-400 group-hover:translate-x-1 transition-transform flex items-center">

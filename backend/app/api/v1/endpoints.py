@@ -177,7 +177,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
     high_confidence = [r for r in results if r.committee_rating == "HIGH_CONFIDENCE"]
     near_breakouts = [r for r in results if r.setup_status == "NEAR_BREAKOUT"]
     confirmed_breakouts = [r for r in results if r.setup_status == "CONFIRMED_BREAKOUT"]
-    top_picks = results[:4] if total >= 4 else results
+    top_picks = results[:20] if total >= 20 else results
     
     avg_score = float(sum(r.overall_score for r in results) / total) if total > 0 else 0.0
 
@@ -197,9 +197,10 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
         "confirmed_breakout_count": len(confirmed_breakouts),
         "average_swing_score": round(avg_score, 1),
         "top_opportunities": [serialize_scan_result(r) for r in top_picks],
-        "near_breakout_list": [serialize_scan_result(r) for r in near_breakouts[:4]],
+        "near_breakout_list": [serialize_scan_result(r) for r in near_breakouts[:20]],
+        "confirmed_breakout_list": [serialize_scan_result(r) for r in confirmed_breakouts[:20]],
         "market_health": MarketHealthEngine.get_market_health(),
-        "sector_rankings": MarketHealthEngine.get_sector_rankings()[:4],
+        "sector_rankings": MarketHealthEngine.get_sector_rankings()[:6],
         "daily_brief": daily_brief,
         "scanner_status": ScannerService.get_status()
     }
