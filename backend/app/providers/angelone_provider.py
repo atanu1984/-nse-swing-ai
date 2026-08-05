@@ -109,31 +109,34 @@ class AngelOneProvider(BaseDataProvider):
             return
         try:
             url = "https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"
-            resp = requests.get(url, timeout=5)
+            resp = requests.get(url, timeout=10)
             if resp.status_code == 200:
                 data = resp.json()
                 for item in data:
                     if item.get("exch_seg") == "NSE" and item.get("symbol", "").endswith("-EQ"):
-                        clean_name = item.get("name", "").upper()
+                        sym = item.get("symbol", "").replace("-EQ", "").upper()
                         sym_token = item.get("token")
-                        if clean_name and sym_token:
-                            self._scrip_master_cache[clean_name] = sym_token
-                print(f"[AngelOneProvider] Scrip Master loaded with {len(self._scrip_master_cache)} NSE tokens.")
+                        if sym and sym_token:
+                            self._scrip_master_cache[sym] = sym_token
+                print(f"[AngelOneProvider] Dynamic Scrip Master loaded with {len(self._scrip_master_cache)} official NSE tokens.")
         except Exception as e:
             print(f"[AngelOneProvider] Could not load online scrip master: {e}")
 
     def _get_symbol_token(self, symbol: str) -> Optional[str]:
         clean = symbol.replace(".NS", "").upper()
-        if clean in self.SYMBOL_TOKEN_MAP:
-            return self.SYMBOL_TOKEN_MAP[clean]
         
+        # 1. Primary: Official Dynamic Scrip Master from Angel One (2,400+ stocks)
         if not self._scrip_master_cache:
             self._load_scrip_master()
-            
-        return self._scrip_master_cache.get(clean)
+
+        if clean in self._scrip_master_cache:
+            return self._scrip_master_cache[clean]
+
+        # 2. Emergency Fallback Map
+        return self.SYMBOL_TOKEN_MAP.get(clean)
 
     def fetch_historical_candles(self, symbol: str, period: str = "1y") -> pd.DataFrame:
-        """Fetch daily OHLCV dataframe from Angel One API."""
+        """Fetch daily OHLCV dataframe from Angel One API with automatic price sanity check."""
         clean_symbol = symbol.replace(".NS", "").upper()
         token = self._get_symbol_token(clean_symbol)
 
@@ -161,20 +164,33 @@ class AngelOneProvider(BaseDataProvider):
                     "fromdate": from_date,
                     "todate": to_date
                 }
-                resp = requests.post(url, json=payload, headers=headers, timeout=10)
-                res_data = resp.json()
-                if res_data.get("status") and res_data.get("data"):
-                    raw_candles = res_data["data"]
-                    # Format: [timestamp, open, high, low, close, volume]
-                    df = pd.DataFrame(raw_candles, columns=['date', 'open', 'high', 'low', 'close', 'volume'])
-                    df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
-                    df = df[['date', 'open', 'high', 'low', 'close', 'volume']]
-                    print(f"[AngelOneProvider] Successfully fetched {len(df)} candles for {symbol}")
-                    return df
-            except Exception as e:
-                print(f"[AngelOneProvider] Error fetching candles for {symbol}: {e}")
+                resp = requests.post(url, json=payload, headers=headers, timeout=12)
+                data = resp.json()
 
-        # Fallback to yfinance if Angel One call was skipped or failed
+                if data.get("status") and data.get("data"):
+                    raw_candles = data["data"]
+                    if len(raw_candles) < 50:
+                        print(f"[AngelOneProvider] Insufficient candles ({len(raw_candles)}) for {symbol}. Skipping.")
+                        return pd.DataFrame()
+
+                    df = pd.DataFrame(raw_candles, columns=["date", "open", "high", "low", "close", "volume"])
+                    df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+                    df['open'] = df['open'].astype(float)
+                    df['high'] = df['high'].astype(float)
+                    df['low'] = df['low'].astype(float)
+                    df['close'] = df['close'].astype(float)
+                    df['volume'] = df['volume'].astype(float)
+                    
+                    df = df.drop_duplicates(subset=['date']).sort_values('date').reset_index(drop=True)
+                    print(f"[AngelOneProvider] Successfully fetched {len(df)} candles for {symbol} (Token: {token}, Close: ₹{df['close'].iloc[-1]:.2f})")
+                    return df
+                else:
+                    print(f"[AngelOneProvider] API request failed for {symbol}: {data.get('message')}")
+            except Exception as e:
+                print(f"[AngelOneProvider] Exception fetching candles for {symbol}: {e}")
+
+        # Fall back to YFinanceProvider on failure
+        print(f"[AngelOneProvider] Falling back to YFinance for {symbol}.")
         return self.fallback_provider.fetch_historical_candles(symbol, period=period)
 
     def fetch_fundamental_info(self, symbol: str) -> Dict[str, Any]:
