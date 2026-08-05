@@ -182,7 +182,7 @@ class AngelOneProvider(BaseDataProvider):
                     df['volume'] = df['volume'].astype(float)
                     
                     df = df.drop_duplicates(subset=['date']).sort_values('date').reset_index(drop=True)
-                    print(f"[AngelOneProvider] Successfully fetched {len(df)} candles for {symbol} (Token: {token}, Close: ₹{df['close'].iloc[-1]:.2f})")
+                    print(f"[AngelOneProvider] Successfully fetched {len(df)} candles for {symbol} (Token: {token}, Close: Rs.{df['close'].iloc[-1]:.2f})")
                     return df
                 else:
                     print(f"[AngelOneProvider] API request failed for {symbol}: {data.get('message')}")
