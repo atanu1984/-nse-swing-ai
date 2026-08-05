@@ -28,7 +28,7 @@ class AngelOneProvider(BaseDataProvider):
         "LT": "11483",
         "HINDUNILVR": "1394",
         "SUNPHARMA": "3351",
-        "METROPOLIS": "9590",
+        "METROPOLIS": "9581",
         "HAL": "2303",
         "PERSISTENT": "18365",
         "TRENT": "1964",
