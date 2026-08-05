@@ -1,10 +1,27 @@
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class Settings:
     PROJECT_NAME: str = "NSE Swing AI"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     
+    # Data Provider configuration ('angelone', 'zerodha', 'yfinance')
+    DATA_PROVIDER: str = os.getenv("DATA_PROVIDER", "angelone")
+    
+    # Angel One Smart API Credentials
+    ANGEL_API_KEY: str = os.getenv("ANGEL_API_KEY", "")
+    ANGEL_CLIENT_ID: str = os.getenv("ANGEL_CLIENT_ID", "")
+    ANGEL_PASSWORD: str = os.getenv("ANGEL_PASSWORD", "")
+    ANGEL_TOTP_KEY: str = os.getenv("ANGEL_TOTP_KEY", "")
+    
+    # Zerodha Kite Connect Credentials
+    ZERODHA_API_KEY: str = os.getenv("ZERODHA_API_KEY", "")
+    ZERODHA_API_SECRET: str = os.getenv("ZERODHA_API_SECRET", "")
+    ZERODHA_ACCESS_TOKEN: str = os.getenv("ZERODHA_ACCESS_TOKEN", "")
+
     # SQLite Database URI
     DATABASE_URL: str = "sqlite:///./swing_ai.db"
     
@@ -15,6 +32,7 @@ class Settings:
     WEIGHT_VOLUME: float = 0.15
     WEIGHT_MOMENTUM: float = 0.10
     WEIGHT_RISK: float = 0.05
+
 
     # Categorized Market Cap Universes
     LARGE_CAP_SYMBOLS = [

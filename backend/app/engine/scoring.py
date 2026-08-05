@@ -65,24 +65,38 @@ class SwingScoreEngine:
         ema150 = tech.get("ema150", 0)
         ema200 = tech.get("ema200", 0)
         adx = tech.get("adx", 20.0)
+        pct_from_52w = tech.get("pct_from_52w_high", 20.0)
 
-        score = 40.0
+        score = 30.0
 
         # Stage 2 Moving Average alignment check
         if close > ema20 > ema50 > ema150 > ema200:
-            score += 40.0
+            score += 35.0
         elif close > ema20 and close > ema50 and close > ema200:
-            score += 25.0
+            score += 20.0
         elif close > ema200:
             score += 10.0
 
-        # ADX trend strength bonus
-        if adx > 25.0:
+        # 52-Week High Proximity Bonus
+        if pct_from_52w <= 10.0:
             score += 20.0
-        elif adx > 20.0:
-            score += 10.0
+        elif pct_from_52w <= 18.0:
+            score += 12.0
+        elif pct_from_52w > 30.0:
+            score -= 10.0
 
-        return min(100.0, score)
+        # ADX trend strength & direction (+DI > -DI) check
+        adx_bullish = tech.get("adx_bullish", True)
+        if adx_bullish:
+            if adx > 25.0:
+                score += 15.0
+            elif adx > 20.0:
+                score += 8.0
+        else:
+            if adx > 25.0:
+                score -= 15.0  # Strong bearish downtrend penalty
+
+        return max(0.0, min(100.0, score))
 
     @staticmethod
     def _compute_volume_score(tech: Dict[str, Any], pattern: Dict[str, Any]) -> float:
@@ -126,18 +140,22 @@ class SwingScoreEngine:
 
     @staticmethod
     def _compute_fundamental_score(fund: Dict[str, Any]) -> float:
+        is_verified = fund.get("is_verified", True)
         rev_g = fund.get("rev_growth", 0.0)
         prof_g = fund.get("profit_growth", 0.0)
         roe = fund.get("roe", 0.0)
-        de = fund.get("debt_equity", 1.0)
+        de = fund.get("debt_equity")
 
-        score = 30.0
+        if not is_verified:
+            return 25.0
+
+        score = 25.0
 
         # Growth metrics
-        if rev_g > 15.0 and prof_g > 15.0:
-            score += 30.0
-        elif rev_g > 8.0 or prof_g > 8.0:
-            score += 15.0
+        if rev_g >= 12.0 and prof_g >= 12.0:
+            score += 35.0
+        elif rev_g >= 5.0 or prof_g >= 5.0:
+            score += 20.0
 
         # ROE quality
         if roe >= 15.0:
@@ -145,11 +163,12 @@ class SwingScoreEngine:
         elif roe >= 10.0:
             score += 15.0
 
-        # Debt safety
-        if de <= 0.5:
-            score += 15.0
-        elif de <= 1.0:
-            score += 10.0
+        # Debt safety (only if verified non-null)
+        if de is not None:
+            if de <= 0.5:
+                score += 15.0
+            elif de <= 1.0:
+                score += 10.0
 
         return min(100.0, score)
 

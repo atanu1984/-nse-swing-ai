@@ -1,22 +1,37 @@
 import asyncio
+import numpy as np
+import math
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 
 from app.core.database import get_db
-from app.models.schema import ScanResult, Stock, Watchlist, DailyCandle, FundamentalData, ScanRejection, MarketReplayItem
+from app.models.schema import ScanResult, Stock, Watchlist, DailyCandle, FundamentalData, ScanRejection, MarketReplayItem, PaperTradingAccount, PaperTradePosition, PaperTradeNotification
 from app.services.scanner import ScannerService
+from app.core.config import settings
 from app.providers.yfinance_provider import YFinanceProvider
+from app.providers.angelone_provider import AngelOneProvider
 from app.engine.indicators import TechnicalIndicatorEngine
-from app.engine.patterns.cup_and_handle import CupAndHandleDetector
+from app.engine.patterns.detector import PatternDetectorEngine
 from app.engine.market_health import MarketHealthEngine
 from app.engine.committee.voting import AICommitteeVotingEngine
 from app.engine.probability import StatisticalProbabilityEngine
 from app.engine.sector_engine import SectorIntelligenceEngine
 from app.engine.portfolio import PortfolioEngine
+from app.engine.paper_trader import PaperTraderEngine
 
 router = APIRouter()
+
+def _get_latest_unique_scan_results(db: Session) -> List[ScanResult]:
+    """Helper to fetch only the latest scan result per unique symbol, eliminating duplicate date records."""
+    all_results = db.query(ScanResult).order_by(ScanResult.scan_date.desc(), ScanResult.overall_score.desc()).all()
+    unique_map = {}
+    for r in all_results:
+        if r.symbol not in unique_map:
+            unique_map[r.symbol] = r
+    return sorted(unique_map.values(), key=lambda x: x.overall_score, reverse=True)
+
 
 class ChatRequest(BaseModel):
     message: str
@@ -25,7 +40,7 @@ class ChatRequest(BaseModel):
 class BacktestRequest(BaseModel):
     capital: float = 500000.0
 
-def serialize_scan_result(res: ScanResult) -> Dict[str, Any]:
+def serialize_scan_result(res: ScanResult, live_price: Optional[float] = None) -> Dict[str, Any]:
     if not res:
         return None
     
@@ -62,6 +77,10 @@ def serialize_scan_result(res: ScanResult) -> Dict[str, Any]:
         overall_score=res.overall_score
     )
 
+    cur_price = float(live_price) if (live_price is not None and live_price > 0) else float(res.current_price or 0.0)
+    breakout_lvl = float(res.breakout_level or 0.0)
+    dist_pct = float(round(((breakout_lvl - cur_price) / breakout_lvl) * 100.0, 2)) if breakout_lvl > 0 else 0.0
+
     return {
         "id": res.id,
         "symbol": res.symbol,
@@ -82,9 +101,9 @@ def serialize_scan_result(res: ScanResult) -> Dict[str, Any]:
         "probabilities": probs,
         "primary_pattern": res.primary_pattern,
         "setup_status": res.setup_status,
-        "current_price": res.current_price,
-        "breakout_level": res.breakout_level,
-        "distance_to_breakout_pct": res.distance_to_breakout_pct,
+        "current_price": cur_price,
+        "breakout_level": breakout_lvl,
+        "distance_to_breakout_pct": dist_pct,
         "trade_plan": res.trade_plan,
         "ai_explanation": res.ai_explanation,
     }
@@ -113,25 +132,25 @@ def get_scan_results(
     search: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    """Get ranked list of swing setup candidates matching filter criteria."""
-    query = db.query(ScanResult)
+    """Get ranked list of unique swing setup candidates matching filter criteria."""
+    all_results = _get_latest_unique_scan_results(db)
     
-    if min_score > 0:
-        query = query.filter(ScanResult.overall_score >= min_score)
-    if sector and sector != "All":
-        query = query.filter(ScanResult.sector == sector)
-    if market_cap and market_cap != "All":
-        query = query.filter(ScanResult.market_cap_category == market_cap)
-    if status and status != "All":
-        query = query.filter(ScanResult.setup_status == status)
-    if search:
-        search_pattern = f"%{search}%"
-        query = query.filter(
-            (ScanResult.symbol.ilike(search_pattern)) | 
-            (ScanResult.company_name.ilike(search_pattern))
-        )
+    results = []
+    for r in all_results:
+        if min_score > 0 and r.overall_score < min_score:
+            continue
+        if sector and sector != "All" and r.sector != sector:
+            continue
+        if market_cap and market_cap != "All" and r.market_cap_category != market_cap:
+            continue
+        if status and status != "All" and r.setup_status != status:
+            continue
+        if search:
+            s_lower = search.lower()
+            if s_lower not in r.symbol.lower() and s_lower not in (r.company_name or "").lower():
+                continue
+        results.append(r)
 
-    results = query.order_by(ScanResult.overall_score.desc()).all()
     return [serialize_scan_result(r) for r in results]
 
 @router.get("/scanner/rejections")
@@ -171,14 +190,20 @@ def get_sectors_dashboard():
 @router.get("/dashboard/summary")
 def get_dashboard_summary(db: Session = Depends(get_db)):
     """Get high level dashboard stats, top candidates, market breadth, and Daily AI Market Brief."""
-    results = db.query(ScanResult).order_by(ScanResult.overall_score.desc()).all()
+    results = _get_latest_unique_scan_results(db)
     
     total = len(results)
     high_confidence = [r for r in results if r.committee_rating == "HIGH_CONFIDENCE"]
     near_breakouts = [r for r in results if r.setup_status == "NEAR_BREAKOUT"]
     confirmed_breakouts = [r for r in results if r.setup_status == "CONFIRMED_BREAKOUT"]
-    top_picks = results[:20] if total >= 20 else results
     
+    actionable_now = [
+        r for r in results 
+        if (r.setup_status == "CONFIRMED_BREAKOUT" or (r.setup_status == "NEAR_BREAKOUT" and abs(r.distance_to_breakout_pct or 0.0) <= 2.5))
+        and r.overall_score >= 65.0
+    ]
+    
+    top_picks = results[:20] if total >= 20 else results
     avg_score = float(sum(r.overall_score for r in results) / total) if total > 0 else 0.0
 
     daily_brief = {
@@ -195,7 +220,9 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
         "high_confidence_count": len(high_confidence),
         "near_breakout_count": len(near_breakouts),
         "confirmed_breakout_count": len(confirmed_breakouts),
+        "actionable_now_count": len(actionable_now),
         "average_swing_score": round(avg_score, 1),
+        "actionable_now_list": [serialize_scan_result(r) for r in actionable_now[:20]],
         "top_opportunities": [serialize_scan_result(r) for r in top_picks],
         "near_breakout_list": [serialize_scan_result(r) for r in near_breakouts[:20]],
         "confirmed_breakout_list": [serialize_scan_result(r) for r in confirmed_breakouts[:20]],
@@ -249,31 +276,40 @@ def get_stock_detail(symbol: str, db: Session = Depends(get_db)):
     if not formatted_symbol.endswith(".NS") and "." not in formatted_symbol:
         formatted_symbol += ".NS"
 
-    scan_res = db.query(ScanResult).filter(ScanResult.symbol == formatted_symbol).first()
-    
-    provider = YFinanceProvider()
+    if settings.DATA_PROVIDER == "angelone":
+        provider = AngelOneProvider()
+    else:
+        provider = YFinanceProvider()
     df = provider.fetch_historical_candles(formatted_symbol)
     fund_info = provider.fetch_fundamental_info(formatted_symbol)
 
     if df.empty or len(df) < 50:
-        raise HTTPException(status_code=404, detail="Stock data not found.")
+        raise HTTPException(status_code=404, detail="Market candles not available from data providers.")
 
     tech = TechnicalIndicatorEngine.compute_all_indicators(df)
-    pattern = CupAndHandleDetector.detect(df)
+    pattern = PatternDetectorEngine.detect_best_pattern(df)
+    scan_res = db.query(ScanResult).filter(ScanResult.symbol == formatted_symbol).first()
 
+    clean_df = tech["df"].copy().drop_duplicates(subset=['date']).sort_values('date')
     candles = []
-    for idx, row in tech["df"].iterrows():
+    for idx, row in clean_df.iterrows():
+        c_close = float(row['close'])
+        c_ema20 = float(row['ema20']) if not np.isnan(row['ema20']) else c_close
+        c_ema50 = float(row['ema50']) if not np.isnan(row['ema50']) else c_close
+        c_ema150 = float(row['ema150']) if not np.isnan(row['ema150']) else c_close
+        c_ema200 = float(row['ema200']) if not np.isnan(row['ema200']) else c_close
+
         candles.append({
-            "time": row['date'],
+            "time": str(row['date'])[:10],
             "open": float(row['open']),
             "high": float(row['high']),
             "low": float(row['low']),
-            "close": float(row['close']),
+            "close": c_close,
             "volume": float(row['volume']),
-            "ema20": float(row['ema20']),
-            "ema50": float(row['ema50']),
-            "ema150": float(row['ema150']),
-            "ema200": float(row['ema200']),
+            "ema20": c_ema20,
+            "ema50": c_ema50,
+            "ema150": c_ema150,
+            "ema200": c_ema200,
         })
 
     is_watchlist = db.query(Watchlist).filter(Watchlist.symbol == formatted_symbol).first() is not None
@@ -282,10 +318,12 @@ def get_stock_detail(symbol: str, db: Session = Depends(get_db)):
         "symbol": formatted_symbol,
         "company_name": fund_info.get("name", formatted_symbol),
         "sector": fund_info.get("sector", "Industrials"),
-        "scan_result": serialize_scan_result(scan_res),
+        "scan_result": serialize_scan_result(scan_res, live_price=tech["latest_close"]),
         "fundamentals": fund_info,
         "technical_summary": {
             "latest_close": tech["latest_close"],
+            "high_52w": tech.get("high_52w", tech["latest_close"]),
+            "pct_from_52w_high": tech.get("pct_from_52w_high", 0.0),
             "ema20": tech["ema20"],
             "ema50": tech["ema50"],
             "ema150": tech["ema150"],
@@ -468,3 +506,34 @@ def remove_from_watchlist(symbol: str, db: Session = Depends(get_db)):
         db.delete(existing)
         db.commit()
     return {"status": "removed", "symbol": formatted_symbol}
+
+@router.get("/paper-trader/summary")
+def get_paper_trader_summary(db: Session = Depends(get_db)):
+    """Get complete paper trading performance, capital status (₹5 Lakhs), active open positions, closed journal, and notifications."""
+    results = _get_latest_unique_scan_results(db)
+    return PaperTraderEngine.evaluate_and_execute(db, results)
+
+@router.post("/paper-trader/execute")
+def trigger_paper_trader_execution(db: Session = Depends(get_db)):
+    """Trigger immediate paper trading evaluation check against current market scan results."""
+    results = _get_latest_unique_scan_results(db)
+    return PaperTraderEngine.evaluate_and_execute(db, results)
+
+@router.post("/paper-trader/reset")
+def reset_paper_trader_account(db: Session = Depends(get_db)):
+    """Reset paper trading account back to initial ₹5,00,000 capital and clear active positions."""
+    db.query(PaperTradePosition).delete()
+    db.query(PaperTradeNotification).delete()
+    db.query(PaperTradingAccount).delete()
+    db.commit()
+    
+    account = PaperTradingAccount(
+        initial_capital=500000.0,
+        available_cash=500000.0,
+        total_realized_pnl=0.0,
+        is_enabled=1
+    )
+    db.add(account)
+    db.commit()
+    return {"status": "reset", "message": "Paper trading account reset back to ₹5,00,000 capital."}
+

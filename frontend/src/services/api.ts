@@ -1,9 +1,17 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://nse-swing-ai-backend.onrender.com/api/v1';
+const getBaseUrl = () => {
+  if (import.meta.env.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    return 'http://localhost:8000/api/v1';
+  }
+  return 'https://nse-swing-ai-backend.onrender.com/api/v1';
+};
 
 export const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: getBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
   },
@@ -207,3 +215,89 @@ export const removeFromWatchlist = async (symbol: string) => {
   const response = await api.delete(`/watchlist/${symbol}`);
   return response.data;
 };
+
+export interface PaperTradePosition {
+  id: number;
+  symbol: string;
+  company_name: string;
+  sector: string;
+  entry_date: string;
+  entry_price: number;
+  current_price: number;
+  target_1: number;
+  target_2: number;
+  stop_loss: number;
+  qty: number;
+  invested_val: number;
+  current_val: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  ai_reason: string;
+}
+
+export interface ClosedTrade {
+  id: number;
+  symbol: string;
+  company_name: string;
+  sector: string;
+  entry_date: string;
+  exit_date: string;
+  entry_price: number;
+  exit_price: number;
+  qty: number;
+  invested_val: number;
+  realized_pnl: number;
+  return_pct: number;
+  outcome: string;
+  ai_reason: string;
+}
+
+export interface PaperTradeNotification {
+  id: number;
+  timestamp: string;
+  type: string;
+  symbol: string;
+  title: string;
+  message: string;
+}
+
+export interface MonthlyPerformance {
+  month: string;
+  return_pct: number;
+  realized_pnl: number;
+  win_rate: number;
+  trades_count: number;
+}
+
+export interface PaperTraderSummary {
+  initial_capital: number;
+  available_cash: number;
+  invested_capital: number;
+  total_equity: number;
+  total_realized_pnl: number;
+  total_unrealized_pnl: number;
+  total_pnl: number;
+  total_return_pct: number;
+  win_rate_pct: number;
+  mode: string;
+  monthly_performance: MonthlyPerformance[];
+  active_positions: PaperTradePosition[];
+  closed_journal: ClosedTrade[];
+  notifications: PaperTradeNotification[];
+}
+
+export const fetchPaperTraderSummary = async (): Promise<PaperTraderSummary> => {
+  const response = await api.get('/paper-trader/summary');
+  return response.data;
+};
+
+export const triggerPaperTraderExecution = async (): Promise<PaperTraderSummary> => {
+  const response = await api.post('/paper-trader/execute');
+  return response.data;
+};
+
+export const resetPaperTraderAccount = async (): Promise<PaperTraderSummary> => {
+  const response = await api.post('/paper-trader/reset');
+  return response.data;
+};
+

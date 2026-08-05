@@ -8,14 +8,23 @@ class FundamentalAnalystAgent:
     
     @classmethod
     def analyze(cls, fund: Dict[str, Any]) -> Dict[str, Any]:
+        is_verified = fund.get("is_verified", True)
         rev_g = fund.get("rev_growth", 0.0)
         prof_g = fund.get("profit_growth", 0.0)
         roe = fund.get("roe", 0.0)
-        de = fund.get("debt_equity", 1.0)
-        promoter = fund.get("promoter_holding", 50.0)
-        inst = fund.get("inst_holding", 25.0)
+        de = fund.get("debt_equity")
+        promoter = fund.get("promoter_holding")
+        inst = fund.get("inst_holding")
         
-        score = 40.0
+        if not is_verified:
+            return {
+                "agent_name": "Fundamental Analyst",
+                "score": 35.0,
+                "verdict": "Fundamental Rating: 35/100 (Unverified Data). Technical price-action rules primary.",
+                "findings": ["Fundamental indicators unverified; reliance placed on technical Stage 2 structure."]
+            }
+
+        score = 25.0
         findings = []
         
         # Revenue & Profit Growth
@@ -30,24 +39,25 @@ class FundamentalAnalystAgent:
 
         # ROE Quality
         if roe >= 15.0:
-            score += 15.0
+            score += 20.0
             findings.append(f"High Return on Equity (ROE {roe:.1f}%), indicating strong capital efficiency.")
         elif roe >= 10.0:
             score += 10.0
             findings.append(f"Acceptable ROE of {roe:.1f}%.")
 
         # Debt Safety
-        if de <= 0.5:
-            score += 15.0
-            findings.append(f"Conservative balance sheet with low Debt/Equity ratio of {de:.2f}.")
-        elif de <= 1.0:
-            score += 10.0
-            findings.append(f"Manageable Debt/Equity ratio of {de:.2f}.")
-        else:
-            findings.append(f"Elevated Debt/Equity ratio of {de:.2f}; leverage requires monitoring.")
+        if de is not None:
+            if de <= 0.5:
+                score += 15.0
+                findings.append(f"Conservative balance sheet with low Debt/Equity ratio of {de:.2f}.")
+            elif de <= 1.0:
+                score += 10.0
+                findings.append(f"Manageable Debt/Equity ratio of {de:.2f}.")
+            else:
+                findings.append(f"Elevated Debt/Equity ratio of {de:.2f}; leverage requires monitoring.")
 
         # Institutional Backing
-        if inst >= 25.0:
+        if inst is not None and inst >= 25.0:
             findings.append(f"Solid institutional interest with {inst:.1f}% FII/DII holding.")
 
         score = min(100.0, score)

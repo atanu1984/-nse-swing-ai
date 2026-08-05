@@ -20,23 +20,36 @@ class TechnicalAnalystAgent:
         status = pattern.get("status", "NEAR_BREAKOUT")
         rim = pattern.get("breakout_level", close * 1.02)
         
-        score = 40.0
+        pct_52w = tech.get("pct_from_52w_high", 20.0)
+        high_52w = tech.get("high_52w", 0.0)
+        
+        score = 30.0
         findings = []
         
         # Stage 2 Moving Average alignment check
         if close > ema20 > ema50 > ema200:
-            score += 35.0
+            score += 30.0
             findings.append("Perfect Stage 2 bullish moving average alignment (Close > 20 EMA > 50 EMA > 200 EMA).")
         elif close > ema200:
-            score += 20.0
+            score += 15.0
             findings.append("Stock is trading above its key 200-day long-term moving average.")
         else:
             findings.append("Caution: Price is trading below its 200-day moving average.")
 
+        # 52-Week High Proximity Finding
+        if pct_52w <= 12.0:
+            score += 15.0
+            findings.append(f"Strong 52-Week High Proximity: Trading within {pct_52w:.1f}% of 52-week peak (₹{high_52w:.2f}).")
+        elif pct_52w <= 20.0:
+            score += 8.0
+            findings.append(f"Trading within {pct_52w:.1f}% of 52-week high (₹{high_52w:.2f}).")
+        else:
+            findings.append(f"Note: Stock is {pct_52w:.1f}% below its 52-week high.")
+
         # Pattern geometry
         if p_score >= 70:
             score += 15.0
-            findings.append(f"High-quality {p_name} structure with symmetry score of {p_score:.1f}/100.")
+            findings.append(f"High-quality {p_name} structure with quality score of {p_score:.1f}/100.")
         else:
             findings.append(f"Pattern quality is developing ({p_name}, score {p_score:.1f}/100).")
 

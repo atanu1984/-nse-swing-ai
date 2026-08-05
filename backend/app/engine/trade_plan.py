@@ -49,6 +49,17 @@ class TradePlanGenerator:
         target_1_gain_pct = float(np.round(((target_1 - entry_min) / entry_min) * 100.0, 2))
         target_2_gain_pct = float(np.round(((target_2 - entry_min) / entry_min) * 100.0, 2))
 
+        # Dynamic ATR-Based 1-3 Month Swing Holding Period Estimate (2 to 12 weeks)
+        atr_pct = (atr / current_price) * 100.0 if current_price > 0 else 3.0
+        atr_multiples_t1 = (target_1 - entry_min) / atr if atr > 0 else 5.0
+        
+        # High volatility moves faster; lower volatility requires longer base expansion
+        volatility_factor = 1.8 if atr_pct > 4.0 else (2.4 if atr_pct > 2.5 else 3.2)
+        est_trading_days = int(np.clip(atr_multiples_t1 * volatility_factor, 10, 60))
+        
+        est_weeks_min = max(2, int(np.ceil(est_trading_days / 5.0)))
+        est_weeks_max = min(12, max(est_weeks_min + 2, int(np.ceil(est_weeks_min * 1.5))))
+
         return {
             "entry_zone": f"₹{entry_min:.2f} - ₹{entry_max:.2f}",
             "entry_trigger": f"Buy on daily close above ₹{entry_min:.2f} with 1.3x+ volume spike.",
@@ -59,6 +70,8 @@ class TradePlanGenerator:
             "target_2_gain_pct": target_2_gain_pct,
             "risk_reward_ratio": f"1:{rr_ratio:.1f}",
             "max_risk_pct": max_risk_pct,
-            "suggested_holding_duration": "3 to 7 Weeks",
+            "target_1_weeks": est_weeks_min,
+            "target_2_weeks": est_weeks_max,
+            "suggested_holding_duration": f"{est_weeks_min} to {est_weeks_max} Weeks (1-3 Month Swing)",
             "position_sizing_advice": f"Risk limited to {max_risk_pct:.1f}%. Max recommended allocation: 8% - 10% of portfolio capital."
         }

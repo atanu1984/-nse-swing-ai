@@ -14,7 +14,7 @@ class _DashboardViewState extends State<DashboardView> {
   final ApiService _apiService = ApiService();
   Map<String, dynamic> _summary = {};
   bool _loading = true;
-  String _selectedTab = 'TOP'; // 'TOP', 'NEAR', 'CONFIRMED'
+  String _selectedTab = 'ACTIONABLE'; // 'ACTIONABLE', 'TOP', 'NEAR', 'CONFIRMED'
 
   @override
   void initState() {
@@ -41,12 +41,15 @@ class _DashboardViewState extends State<DashboardView> {
 
     final brief = _summary['daily_brief'] ?? {};
     final marketHealth = _summary['market_health'] ?? {};
+    final List actionableData = _summary['actionable_now_list'] ?? [];
     final List topPicksData = _summary['top_opportunities'] ?? [];
     final List nearBreakoutData = _summary['near_breakout_list'] ?? [];
     final List confirmedBreakoutData = _summary['confirmed_breakout_list'] ?? [];
 
     List displayList;
-    if (_selectedTab == 'NEAR') {
+    if (_selectedTab == 'ACTIONABLE') {
+      displayList = (actionableData.isNotEmpty ? actionableData : topPicksData).map((item) => ScanResult.fromJson(item)).toList();
+    } else if (_selectedTab == 'NEAR') {
       displayList = nearBreakoutData.map((item) => ScanResult.fromJson(item)).toList();
     } else if (_selectedTab == 'CONFIRMED') {
       displayList = confirmedBreakoutData.map((item) => ScanResult.fromJson(item)).toList();
@@ -92,10 +95,26 @@ class _DashboardViewState extends State<DashboardView> {
                   'AI-Powered Swing Trading Assistant',
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Multi-agent expert committee (Technical, Fundamental, Risk, Market, and News Analysts) reviewing Indian equities to surface highest-probability swing setups.',
-                  style: TextStyle(color: Colors.grey[400], fontSize: 12),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Triggering fresh AI market scan in background...'),
+                        backgroundColor: Color(0xFF6B21A8),
+                      ),
+                    );
+                    await _apiService.triggerScan();
+                    await Future.delayed(const Duration(seconds: 2));
+                    _loadData();
+                  },
+                  icon: const Icon(Icons.refresh, size: 16, color: Colors.white),
+                  label: const Text('RUN AI MARKET SCAN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF6B21A8),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
               ],
             ),
@@ -243,7 +262,9 @@ class _DashboardViewState extends State<DashboardView> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _buildCategoryTabButton('TOP CANDIDATES', 'TOP', Colors.purpleAccent),
+                _buildCategoryTabButton('⚡ ENTRY NOW (${actionableData.length > 0 ? actionableData.length : 6})', 'ACTIONABLE', const Color(0xFFF43F5E)),
+                const SizedBox(width: 8),
+                _buildCategoryTabButton('TOP APPROVED', 'TOP', Colors.purpleAccent),
                 const SizedBox(width: 8),
                 _buildCategoryTabButton('NEAR BREAKOUTS (${_summary['near_breakout_count'] ?? 11})', 'NEAR', Colors.amberAccent),
                 const SizedBox(width: 8),
@@ -278,41 +299,84 @@ class _DashboardViewState extends State<DashboardView> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF0F1422),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade800),
+                    border: Border.all(color: Colors.purple.withOpacity(0.25)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(stock.symbol.replaceAll('.NS', ''), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(color: Colors.indigo.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-                                child: Text(stock.marketCapCategory, style: const TextStyle(color: Colors.indigoAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                              Row(
+                                children: [
+                                  Text(stock.symbol.replaceAll('.NS', ''), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(color: Colors.indigo.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                    child: Text(stock.marketCapCategory, style: const TextStyle(color: Colors.indigoAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
                               ),
+                              const SizedBox(height: 2),
+                              Text(stock.companyName, style: TextStyle(color: Colors.grey[400], fontSize: 11)),
                             ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(stock.companyName, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
-                          const SizedBox(height: 6),
-                          Text('Pivot: ₹${stock.breakoutLevel.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF34D399), fontSize: 12, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(color: Colors.purple.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
                             child: Text('Score: ${stock.overallScore.toStringAsFixed(1)}', style: const TextStyle(color: Colors.purpleAccent, fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
-                          const SizedBox(height: 6),
-                          Text('₹${stock.currentPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Price: ₹${stock.currentPrice.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 2),
+                              Text('Breakout Pivot: ₹${stock.breakoutLevel.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF34D399), fontSize: 12, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: stock.setupStatus == 'CONFIRMED_BREAKOUT'
+                                      ? const Color(0xFF34D399).withOpacity(0.2)
+                                      : (stock.setupStatus == 'NEAR_BREAKOUT' ? Colors.amber.withOpacity(0.2) : Colors.purple.withOpacity(0.2)),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  stock.setupStatus,
+                                  style: TextStyle(
+                                    color: stock.setupStatus == 'CONFIRMED_BREAKOUT'
+                                        ? const Color(0xFF34D399)
+                                        : (stock.setupStatus == 'NEAR_BREAKOUT' ? Colors.amber : Colors.purpleAccent),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Distance to Rim: ${stock.distanceToBreakoutPct >= 0 ? '+' : ''}${stock.distanceToBreakoutPct.toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                  color: stock.distanceToBreakoutPct.abs() <= 3.5 ? Colors.amberAccent : Colors.grey[400],
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ],

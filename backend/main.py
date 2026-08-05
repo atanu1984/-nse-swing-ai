@@ -29,12 +29,12 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 
 @app.on_event("startup")
 async def startup_event():
-    """On startup, run an initial scan if database has no scan results."""
+    """On startup, run an initial scan if database has low scan results count (< 10)."""
     db = SessionLocal()
     try:
         count = db.query(ScanResult).count()
-        if count == 0:
-            print("Database empty. Triggering initial market scan seed...")
+        if count < 10:
+            print(f"Database has {count} records. Triggering market scan seed...")
             asyncio.create_task(ScannerService.run_scan_async())
     finally:
         db.close()

@@ -29,8 +29,8 @@ class TechnicalIndicatorEngine:
         return tr.rolling(window=period).mean().fillna(tr1.mean())
 
     @staticmethod
-    def calculate_adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.Series:
-        """Calculate Average Directional Index for trend strength."""
+    def calculate_adx(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> Tuple[pd.Series, pd.Series, pd.Series]:
+        """Calculate Average Directional Index (ADX) along with +DI and -DI for trend direction."""
         up_move = high.diff()
         down_move = low.diff().abs()
         
@@ -38,12 +38,12 @@ class TechnicalIndicatorEngine:
         minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
         
         tr = TechnicalIndicatorEngine.calculate_atr(high, low, close, period)
-        plus_di = 100 * (pd.Series(plus_dm).rolling(period).mean() / tr)
-        minus_di = 100 * (pd.Series(minus_dm).rolling(period).mean() / tr)
+        plus_di = 100 * (pd.Series(plus_dm, index=high.index).rolling(period).mean() / tr).fillna(20.0)
+        minus_di = 100 * (pd.Series(minus_dm, index=high.index).rolling(period).mean() / tr).fillna(20.0)
         
         dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
         adx = dx.rolling(period).mean().fillna(20.0)
-        return adx
+        return adx, plus_di, minus_di
 
     @staticmethod
     def calculate_macd(close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9) -> Tuple[pd.Series, pd.Series, pd.Series]:
@@ -96,7 +96,11 @@ class TechnicalIndicatorEngine:
         # Oscillators & Volatility
         df['rsi'] = cls.calculate_rsi(close, 14)
         df['atr'] = cls.calculate_atr(high, low, close, 14)
-        df['adx'] = cls.calculate_adx(high, low, close, 14)
+        
+        adx, plus_di, minus_di = cls.calculate_adx(high, low, close, 14)
+        df['adx'] = adx
+        df['plus_di'] = plus_di
+        df['minus_di'] = minus_di
         
         macd, signal, hist = cls.calculate_macd(close)
         df['macd'] = macd
@@ -106,11 +110,18 @@ class TechnicalIndicatorEngine:
         # Volume Indicators
         df['vol_20ma'] = volume.rolling(20).mean().fillna(volume.mean())
         df['vol_ratio'] = volume / df['vol_20ma'].replace(0, np.nan)
-
         latest = df.iloc[-1]
 
+        # 52-Week High Calculation
+        lookback_52w = min(len(df), 252)
+        high_52w = float(high.tail(lookback_52w).max())
+        latest_close = float(latest['close'])
+        pct_from_52w_high = float(np.round(((high_52w - latest_close) / high_52w) * 100.0, 2)) if high_52w > 0 else 0.0
+
+        adx_bullish = bool(latest['plus_di'] >= latest['minus_di'])
+
         ma_alignment = bool(
-            latest['close'] >= latest['ema20'] and
+            latest_close >= latest['ema20'] and
             latest['ema20'] >= latest['ema50'] and
             latest['ema50'] >= latest['ema150']
         )
@@ -119,14 +130,19 @@ class TechnicalIndicatorEngine:
 
         return {
             "df": df,
-            "latest_close": float(latest['close']),
+            "latest_close": latest_close,
             "latest_volume": float(latest['volume']),
+            "high_52w": high_52w,
+            "pct_from_52w_high": pct_from_52w_high,
             "ema20": float(latest['ema20']),
             "ema50": float(latest['ema50']),
             "ema150": float(latest['ema150']),
             "ema200": float(latest['ema200']),
             "rsi": float(latest['rsi']),
             "adx": float(latest['adx']),
+            "plus_di": float(latest['plus_di']),
+            "minus_di": float(latest['minus_di']),
+            "adx_bullish": adx_bullish,
             "atr": float(latest['atr']),
             "macd": float(latest['macd']),
             "macd_signal": float(latest['macd_signal']),

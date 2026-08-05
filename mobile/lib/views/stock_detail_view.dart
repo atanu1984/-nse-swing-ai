@@ -34,7 +34,7 @@ class _StockDetailViewState extends State<StockDetailView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _data.isEmpty) {
+    if (_loading) {
       return Scaffold(
         backgroundColor: const Color(0xFF0B0F19),
         appBar: AppBar(backgroundColor: const Color(0xFF0F1422), title: Text(widget.symbol.replaceAll('.NS', ''))),
@@ -42,6 +42,44 @@ class _StockDetailViewState extends State<StockDetailView> {
       );
     }
 
+    if (_data.isEmpty || _data['error'] == true) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0B0F19),
+        appBar: AppBar(backgroundColor: const Color(0xFF0F1422), title: Text(widget.symbol.replaceAll('.NS', ''))),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.cloud_off, color: Colors.amberAccent, size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  _data['message'] ?? 'Market data unavailable for ${widget.symbol}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Check backend server connection or provider configuration.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey[400], fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  onPressed: _loadDetail,
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.purpleAccent),
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                  label: const Text('Retry Fetching Data', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final techSummary = _data['technical_summary'] ?? {};
     final scanResult = _data['scan_result'] ?? {};
     final tradePlan = scanResult['trade_plan'] ?? {};
     final probs = scanResult['probabilities'] ?? {};
@@ -50,16 +88,16 @@ class _StockDetailViewState extends State<StockDetailView> {
     final List candles = _data['candles'] ?? [];
 
     final String companyName = _data['company_name'] ?? scanResult['company_name'] ?? widget.symbol.replaceAll('.NS', '');
-    final double curPrice = (scanResult['current_price'] ?? 0.0).toDouble();
+    final double curPrice = (scanResult['current_price'] ?? techSummary['latest_close'] ?? 0.0).toDouble();
     final double overallScore = (scanResult['overall_score'] ?? 0.0).toDouble();
 
     // Multi-factor scores
-    final double trendScore = (scanResult['trend_score'] ?? 85.0).toDouble();
-    final double patternScore = (scanResult['pattern_score'] ?? 80.0).toDouble();
-    final double fundScore = (scanResult['fundamental_score'] ?? 80.0).toDouble();
-    final double volScore = (scanResult['volume_score'] ?? 80.0).toDouble();
-    final double momScore = (scanResult['momentum_score'] ?? 80.0).toDouble();
-    final double riskScore = (scanResult['risk_score'] ?? 85.0).toDouble();
+    final double trendScore = (scanResult['trend_score'] ?? 0.0).toDouble();
+    final double patternScore = (scanResult['pattern_score'] ?? 0.0).toDouble();
+    final double fundScore = (scanResult['fundamental_score'] ?? 0.0).toDouble();
+    final double volScore = (scanResult['volume_score'] ?? 0.0).toDouble();
+    final double momScore = (scanResult['momentum_score'] ?? 0.0).toDouble();
+    final double riskScore = (scanResult['risk_score'] ?? 0.0).toDouble();
 
     // Trade Plan
     final String entryZone = tradePlan['entry_zone'] ?? 'Near breakout pivot';
@@ -183,54 +221,67 @@ class _StockDetailViewState extends State<StockDetailView> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 200,
-                  child: candles.isNotEmpty
-                      ? LineChart(
-                          LineChartData(
-                            gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (val) => FlLine(color: Colors.grey.shade900, strokeWidth: 1)),
-                            titlesData: FlTitlesData(
-                              leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 40, getTitlesWidget: (val, meta) => Text('₹${val.toInt()}', style: const TextStyle(color: Colors.grey, fontSize: 9)))),
-                              bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                              rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                              topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                            ),
-                            borderData: FlBorderData(show: false),
-                            lineBarsData: [
-                              // Price line
-                              LineChartBarData(
-                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['close'] ?? curPrice).toDouble())),
-                                isCurved: true,
-                                color: Colors.purpleAccent,
-                                barWidth: 2,
-                                isStrokeCapRound: true,
-                                dotData: FlDotData(show: false),
-                              ),
-                              // EMA 20
-                              LineChartBarData(
-                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['ema20'] ?? curPrice * 0.98).toDouble())),
-                                isCurved: true,
-                                color: Colors.cyanAccent,
-                                barWidth: 1,
-                                dotData: FlDotData(show: false),
-                              ),
-                              // EMA 50
-                              LineChartBarData(
-                                spots: List.generate(candles.length, (i) => FlSpot(i.toDouble(), (candles[i]['ema50'] ?? curPrice * 0.95).toDouble())),
-                                isCurved: true,
-                                color: Colors.amberAccent,
-                                barWidth: 1,
-                                dotData: FlDotData(show: false),
-                              ),
-                            ],
+                Builder(
+                  builder: (context) {
+                    final List displayCandles = candles.length > 90 ? candles.sublist(candles.length - 90) : candles;
+                    final List<double> closePrices = displayCandles.map<double>((c) => ((c['close'] ?? curPrice) as num).toDouble()).where((v) => v > 0).toList();
+                    final double minP = closePrices.isNotEmpty ? closePrices.reduce((a, b) => a < b ? a : b) * 0.97 : curPrice * 0.9;
+                    final double maxP = closePrices.isNotEmpty ? closePrices.reduce((a, b) => a > b ? a : b) * 1.03 : curPrice * 1.1;
+
+                    if (displayCandles.isEmpty) {
+                      return Container(
+                        alignment: Alignment.center,
+                        height: 180,
+                        decoration: BoxDecoration(color: const Color(0xFF0B0F19), borderRadius: BorderRadius.circular(12)),
+                        child: Text('Price: ₹${curPrice.toStringAsFixed(2)} | Pivot: ₹${(scanResult['breakout_level'] ?? curPrice).toStringAsFixed(2)}', style: const TextStyle(color: Colors.purpleAccent, fontWeight: FontWeight.bold)),
+                      );
+                    }
+
+                    return SizedBox(
+                      height: 200,
+                      child: LineChart(
+                        LineChartData(
+                          minY: minP,
+                          maxY: maxP,
+                          gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (val) => FlLine(color: Colors.grey.shade900, strokeWidth: 1)),
+                          titlesData: FlTitlesData(
+                            leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 48, getTitlesWidget: (val, meta) => Text('₹${val.toInt()}', style: const TextStyle(color: Colors.grey, fontSize: 9)))),
+                            bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                            rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                            topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
                           ),
-                        )
-                      : Container(
-                          alignment: Alignment.center,
-                          height: 180,
-                          decoration: BoxDecoration(color: const Color(0xFF0B0F19), borderRadius: BorderRadius.circular(12)),
-                          child: Text('Price Trend: ₹${curPrice.toStringAsFixed(2)} | Pivot: ₹${(scanResult['breakout_level'] ?? curPrice).toStringAsFixed(2)}', style: const TextStyle(color: Colors.purpleAccent, fontWeight: FontWeight.bold)),
+                          borderData: FlBorderData(show: false),
+                          lineBarsData: [
+                            // Price line
+                            LineChartBarData(
+                              spots: List.generate(displayCandles.length, (i) => FlSpot(i.toDouble(), ((displayCandles[i]['close'] ?? curPrice) as num).toDouble())),
+                              isCurved: false,
+                              color: Colors.purpleAccent,
+                              barWidth: 2,
+                              isStrokeCapRound: true,
+                              dotData: FlDotData(show: false),
+                            ),
+                            // EMA 20
+                            LineChartBarData(
+                              spots: List.generate(displayCandles.length, (i) => FlSpot(i.toDouble(), ((displayCandles[i]['ema20'] ?? curPrice) as num).toDouble())),
+                              isCurved: false,
+                              color: Colors.cyanAccent,
+                              barWidth: 1,
+                              dotData: FlDotData(show: false),
+                            ),
+                            // EMA 50
+                            LineChartBarData(
+                              spots: List.generate(displayCandles.length, (i) => FlSpot(i.toDouble(), ((displayCandles[i]['ema50'] ?? curPrice) as num).toDouble())),
+                              isCurved: false,
+                              color: Colors.amberAccent,
+                              barWidth: 1,
+                              dotData: FlDotData(show: false),
+                            ),
+                          ],
                         ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

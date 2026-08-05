@@ -71,12 +71,20 @@ export const StockChart: React.FC<StockChartProps> = ({
       wickDownColor: '#EF4444',
     });
 
-    const formattedCandles = candles.map(c => ({
-      time: c.time,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close,
+    const seenTimes = new Set<string>();
+    const uniqueCandles = candles.filter(c => {
+      const t = String(c.time).slice(0, 10);
+      if (!t || seenTimes.has(t)) return false;
+      seenTimes.add(t);
+      return true;
+    });
+
+    const formattedCandles = uniqueCandles.map(c => ({
+      time: String(c.time).slice(0, 10),
+      open: Number(c.open),
+      high: Number(c.high),
+      low: Number(c.low),
+      close: Number(c.close),
     }));
     candleSeries.setData(formattedCandles);
 
@@ -94,25 +102,25 @@ export const StockChart: React.FC<StockChartProps> = ({
       },
     });
 
-    const formattedVolume = candles.map(c => ({
-      time: c.time,
-      value: c.volume,
+    const formattedVolume = uniqueCandles.map(c => ({
+      time: String(c.time).slice(0, 10),
+      value: Number(c.volume),
       color: c.close >= c.open ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)',
     }));
     volumeSeries.setData(formattedVolume);
 
     // 3. Moving Averages Line Series
-    if (candles[0].ema20 !== undefined) {
+    if (uniqueCandles.length > 0 && uniqueCandles[0].ema20 !== undefined) {
       const ema20Series = chart.addSeries(LineSeries, { color: '#3B82F6', lineWidth: 1, title: 'EMA 20' });
-      ema20Series.setData(candles.map(c => ({ time: c.time, value: c.ema20 || c.close })));
+      ema20Series.setData(uniqueCandles.map(c => ({ time: String(c.time).slice(0, 10), value: Number(c.ema20 || c.close) })));
     }
-    if (candles[0].ema50 !== undefined) {
+    if (uniqueCandles.length > 0 && uniqueCandles[0].ema50 !== undefined) {
       const ema50Series = chart.addSeries(LineSeries, { color: '#F59E0B', lineWidth: 1, title: 'EMA 50' });
-      ema50Series.setData(candles.map(c => ({ time: c.time, value: c.ema50 || c.close })));
+      ema50Series.setData(uniqueCandles.map(c => ({ time: String(c.time).slice(0, 10), value: Number(c.ema50 || c.close) })));
     }
-    if (candles[0].ema200 !== undefined) {
+    if (uniqueCandles.length > 0 && uniqueCandles[0].ema200 !== undefined) {
       const ema200Series = chart.addSeries(LineSeries, { color: '#EC4899', lineWidth: 1, title: 'EMA 200' });
-      ema200Series.setData(candles.map(c => ({ time: c.time, value: c.ema200 || c.close })));
+      ema200Series.setData(uniqueCandles.map(c => ({ time: String(c.time).slice(0, 10), value: Number(c.ema200 || c.close) })));
     }
 
     // 4. Setup Price Line Overlays (Breakout, Stop Loss, Target 1, Target 2)

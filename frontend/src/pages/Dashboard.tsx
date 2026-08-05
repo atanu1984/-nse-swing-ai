@@ -6,23 +6,22 @@ import {
   RefreshCw, 
   ChevronRight, 
   Award, 
-  Layers, 
   ShieldCheck, 
   PieChart
 } from 'lucide-react';
 import { fetchDashboardSummary, triggerScan, fetchScannerStatus } from '../services/api';
-import type { DashboardSummary } from '../services/api';
+import type { DashboardSummary, ScanResult } from '../services/api';
 
 interface DashboardProps {
   onSelectStock: (symbol: string) => void;
   onNavigateScanner: () => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateScanner }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateScanner: _onNavigateScanner }) => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
-  const [activeTab, setActiveTab] = useState<'TOP' | 'NEAR' | 'CONFIRMED'>('TOP');
+  const [activeTab, setActiveTab] = useState<'ACTIONABLE' | 'TOP' | 'NEAR' | 'CONFIRMED'>('ACTIONABLE');
 
   const loadData = async () => {
     try {
@@ -75,18 +74,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
     );
   }
 
-  const marketHealth = summary?.market_health || {};
   const brief = summary?.daily_brief || {};
 
+  const actionableNowList = (summary as any)?.actionable_now_list || [];
   const topOpportunities = summary?.top_opportunities || [];
   const nearBreakoutList = summary?.near_breakout_list || [];
   const confirmedBreakoutList = (summary as any)?.confirmed_breakout_list || [];
 
-  let displayedList = topOpportunities;
-  if (activeTab === 'NEAR') {
+  let displayedList = actionableNowList.length > 0 ? actionableNowList : topOpportunities;
+  if (activeTab === 'ACTIONABLE') {
+    displayedList = actionableNowList.length > 0 ? actionableNowList : topOpportunities;
+  } else if (activeTab === 'NEAR') {
     displayedList = nearBreakoutList;
   } else if (activeTab === 'CONFIRMED') {
     displayedList = confirmedBreakoutList.length > 0 ? confirmedBreakoutList : topOpportunities.filter(i => i.setup_status === 'CONFIRMED_BREAKOUT');
+  } else if (activeTab === 'TOP') {
+    displayedList = topOpportunities;
   }
 
   return (
@@ -174,16 +177,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
       {/* Summary Metric Cards (Clickable filters) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div 
-          onClick={() => setActiveTab('TOP')}
-          className={`glass-card p-6 border-l-4 border-l-purple-500 cursor-pointer transition-all ${activeTab === 'TOP' ? 'ring-2 ring-purple-500 bg-purple-500/10' : ''}`}
+          onClick={() => setActiveTab('ACTIONABLE')}
+          className={`glass-card p-6 border-l-4 border-l-rose-500 cursor-pointer transition-all ${activeTab === 'ACTIONABLE' ? 'ring-2 ring-rose-500 bg-rose-500/10' : ''}`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Total Scanned</span>
-            <Layers className="h-5 w-5 text-purple-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-rose-300">Actionable Entry Now</span>
+            <Zap className="h-5 w-5 text-rose-400 animate-pulse" />
           </div>
           <div className="mt-4 flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-white">{summary?.total_scanned || 0}</span>
-            <span className="text-xs text-purple-400 font-medium">Nifty Universe</span>
+            <span className="text-3xl font-bold text-rose-400">{(summary as any)?.actionable_now_count || actionableNowList.length}</span>
+            <span className="text-xs text-rose-300/80 font-medium">Ready To Trade</span>
           </div>
         </div>
 
@@ -197,7 +200,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
           </div>
           <div className="mt-4 flex items-baseline justify-between">
             <span className="text-3xl font-bold text-amber-400">{summary?.near_breakout_count || 0}</span>
-            <span className="text-xs text-amber-400/80 font-medium">Within 3.5% of Rim</span>
+            <span className="text-xs text-amber-400/80 font-medium">Within 2.5% of Rim</span>
           </div>
         </div>
 
@@ -217,15 +220,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
 
         <div 
           onClick={() => setActiveTab('TOP')}
-          className={`glass-card p-6 border-l-4 border-l-indigo-500 cursor-pointer transition-all ${activeTab === 'TOP' ? 'ring-2 ring-indigo-500 bg-indigo-500/10' : ''}`}
+          className={`glass-card p-6 border-l-4 border-l-purple-500 cursor-pointer transition-all ${activeTab === 'TOP' ? 'ring-2 ring-purple-500 bg-purple-500/10' : ''}`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">High Confidence</span>
-            <ShieldCheck className="h-5 w-5 text-indigo-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">All Approved</span>
+            <ShieldCheck className="h-5 w-5 text-purple-400" />
           </div>
           <div className="mt-4 flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-indigo-300">{summary?.high_confidence_count || 0}</span>
-            <span className="text-xs text-gray-400 font-medium">Approved Candidates</span>
+            <span className="text-3xl font-bold text-purple-300">{summary?.total_scanned || 0}</span>
+            <span className="text-xs text-gray-400 font-medium">Ranked Universe</span>
           </div>
         </div>
       </div>
@@ -236,12 +239,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Award className="h-5 w-5 text-purple-400" />
-              {activeTab === 'NEAR' ? 'Near Breakout Swing Candidates' : activeTab === 'CONFIRMED' ? 'Confirmed Breakout Swing Candidates' : 'AI Committee Top Approved Candidates'}
+              {activeTab === 'ACTIONABLE' ? '⚡ Actionable Immediate Entry Setups' : activeTab === 'NEAR' ? 'Near Breakout Swing Candidates' : activeTab === 'CONFIRMED' ? 'Confirmed Breakout Swing Candidates' : 'AI Committee Top Approved Candidates'}
             </h2>
-            <p className="text-xs text-gray-400">Displaying up to 20 highest-ranked swing candidates</p>
+            <p className="text-xs text-gray-400">
+              {activeTab === 'ACTIONABLE' ? 'Stocks trading in active entry range near rim with high AI probability' : 'Displaying highest-ranked swing candidates'}
+            </p>
           </div>
 
-          <div className="flex items-center space-x-2 bg-gray-900/80 p-1 rounded-xl border border-gray-800">
+          <div className="flex flex-wrap items-center space-x-2 bg-gray-900/80 p-1 rounded-xl border border-gray-800">
+            <button
+              onClick={() => setActiveTab('ACTIONABLE')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'ACTIONABLE' ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/20' : 'text-gray-400 hover:text-white'}`}
+            >
+              ⚡ ENTRY NOW ({actionableNowList.length})
+            </button>
             <button
               onClick={() => setActiveTab('TOP')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'TOP' ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white'}`}
@@ -264,7 +275,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectStock, onNavigateS
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {displayedList.map((item) => (
+          {displayedList.map((item: ScanResult) => (
             <div
               key={item.id}
               onClick={() => onSelectStock(item.symbol)}

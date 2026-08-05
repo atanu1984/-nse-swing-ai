@@ -8,8 +8,9 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.schema import Stock, DailyCandle, FundamentalData, ScanResult, ScanRejection
 from app.providers.yfinance_provider import YFinanceProvider
+from app.providers.angelone_provider import AngelOneProvider
 from app.engine.indicators import TechnicalIndicatorEngine
-from app.engine.patterns.cup_and_handle import CupAndHandleDetector
+from app.engine.patterns.detector import PatternDetectorEngine
 from app.engine.scoring import SwingScoreEngine
 from app.engine.trade_plan import TradePlanGenerator
 from app.engine.explanation import AIExplanationSynthesizer
@@ -51,7 +52,10 @@ class ScannerService:
         cls._status["message"] = "Scan initiated with AI Investment Committee review..."
 
         db: Session = SessionLocal()
-        provider = YFinanceProvider()
+        if settings.DATA_PROVIDER == "angelone":
+            provider = AngelOneProvider()
+        else:
+            provider = YFinanceProvider()
 
         try:
             symbols = provider.get_market_universe()
@@ -110,8 +114,8 @@ class ScannerService:
                     # 1. Technical Indicators
                     tech = TechnicalIndicatorEngine.compute_all_indicators(df)
 
-                    # 2. Pattern Detection
-                    pattern_res = CupAndHandleDetector.detect(df)
+                    # 2. Multi-Pattern Detection (Cup & Handle, VCP, Flat Base)
+                    pattern_res = PatternDetectorEngine.detect_best_pattern(df)
 
                     # 3. Multi-Factor Scoring
                     scores = SwingScoreEngine.calculate_scores(tech, pattern_res, fund_info)
@@ -129,7 +133,7 @@ class ScannerService:
                     fund_agent_report = FundamentalAnalystAgent.analyze(fund_info)
                     risk_agent_report = RiskManagerAgent.analyze(tech, pattern_res, trade_plan)
                     market_agent_report = MarketAnalystAgent.analyze(fund_info.get("sector", "Industrials"), market_health)
-                    news_agent_report = NewsAnalystAgent.analyze(symbol, fund_info.get("name", symbol))
+                    news_agent_report = NewsAnalystAgent.analyze(symbol, fund_info.get("name", symbol), fund_info)
 
                     # 6. AI Moderator Synthesis
                     committee_report = AIModeratorAgent.moderate(
@@ -152,8 +156,8 @@ class ScannerService:
                         fund=fund_info
                     )
 
-                    # Check qualification vs rejection
-                    if scores["overall_score"] >= 55.0:
+                    # Check qualification vs rejection (Min score 60/100 for high probability short-term setups)
+                    if scores["overall_score"] >= 60.0:
                         # Upsert ScanResult in database
                         scan_res = db.query(ScanResult).filter(
                             ScanResult.symbol == symbol,
@@ -200,7 +204,7 @@ class ScannerService:
                         rejection.company_name = fund_info.get("name", symbol)
                         rejection.sector = fund_info.get("sector", "Industrials")
                         rejection.overall_score = scores["overall_score"]
-                        rejection.primary_rejection_reason = pattern_res.get("reason", "Low overall multi-factor score (<55/100).")
+                        rejection.primary_rejection_reason = pattern_res.get("reason", "Low overall multi-factor score (<60/100).")
                         rejection.detailed_reasons = {
                             "trend_findings": tech_agent_report["findings"],
                             "fundamental_findings": fund_agent_report["findings"],

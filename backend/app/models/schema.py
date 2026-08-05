@@ -124,3 +124,47 @@ class Watchlist(Base):
     symbol = Column(String(20), unique=True, index=True, nullable=False)
     notes = Column(Text, nullable=True)
     added_at = Column(DateTime, default=datetime.utcnow)
+
+class PaperTradingAccount(Base):
+    __tablename__ = "paper_trading_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    initial_capital = Column(Float, default=500000.0)
+    available_cash = Column(Float, default=500000.0)
+    total_realized_pnl = Column(Float, default=0.0)
+    is_enabled = Column(Integer, default=1)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+class PaperTradePosition(Base):
+    __tablename__ = "paper_trade_positions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    symbol = Column(String(20), index=True, nullable=False)
+    company_name = Column(String(250), nullable=False)
+    sector = Column(String(100), nullable=True)
+    entry_date = Column(String(10), nullable=False)
+    entry_price = Column(Float, nullable=False)
+    current_price = Column(Float, nullable=False)
+    target_1 = Column(Float, nullable=False)
+    target_2 = Column(Float, nullable=False)
+    stop_loss = Column(Float, nullable=False)
+    qty = Column(Integer, nullable=False)
+    invested_val = Column(Float, nullable=False)
+    status = Column(String(30), default="OPEN") # OPEN, CLOSED_TARGET_1, CLOSED_TARGET_2, CLOSED_STOP_LOSS
+    exit_date = Column(String(10), nullable=True)
+    exit_price = Column(Float, nullable=True)
+    realized_pnl = Column(Float, default=0.0)
+    return_pct = Column(Float, default=0.0)
+    holding_days = Column(Integer, default=0)
+    ai_reason = Column(Text, nullable=True)
+
+class PaperTradeNotification(Base):
+    __tablename__ = "paper_trade_notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(String(30), nullable=False)
+    type = Column(String(30), nullable=False) # ENTRY, TARGET_HIT, STOP_LOSS, SYSTEM
+    symbol = Column(String(20), nullable=True)
+    title = Column(String(250), nullable=False)
+    message = Column(Text, nullable=False)
+
